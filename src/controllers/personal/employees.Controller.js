@@ -203,17 +203,7 @@ employeeController.getProfileData = async (req, res) => {
             quinquenio[0][`quin_${employee[0].NUMQUIN}`];
         }
 
-        // Determinar si la quincena actual es de 16 días (segunda quincena de mes con 31 días) para aunmentar el día de ajuste
-        // const now = new Date();
-        // const day = now.getDate();
-        // const month = now.getMonth() + 1;
-        // const isSegundaQuincena16Dias = day > 15 && [1, 3, 5, 7, 8, 10, 12].includes(month);
-
         let sueldoGravableB;
-        // if (isSegundaQuincena16Dias) {
-        //   const diaAjuste = percepciones.sueldo_base / 30;
-        //   percepciones.dia_ajuste = diaAjuste.toFixed(2);
-        // }
 
         const quinquenioBase = Object.entries(percepciones)
           .find(([key]) => key.startsWith("QUINQUENIOS"))?.[1] || 0;
@@ -289,6 +279,14 @@ employeeController.getProfileData = async (req, res) => {
 
         percepciones.estimulo = estimuloReal && estimuloReal.length > 0 ? estimuloReal[0].estimulo : percepciones.estimulo;
 
+        const sinAPICC = await query("PERSONAL_SIN_API", {
+          id_employee: new ObjectId(employee[0]._id),
+        });
+
+        if (sinAPICC.length > 0) {
+          delete percepciones.api_contrato;
+        }
+
         if (employee[0].NUMQUIN > 0) {
           const quinquenio = await querysql(
             `SELECT quin_${employee[0].NUMQUIN} FROM quin_confianza WHERE nivel = ?`,
@@ -306,7 +304,7 @@ employeeController.getProfileData = async (req, res) => {
           parseFloat(percepciones.canasta_basica) +
           parseFloat(percepciones.psm) +
           parseFloat(percepciones.estimulo) +
-          parseFloat(percepciones.api_contrato) +
+          parseFloat(percepciones.api_contrato || 0) +
           parseFloat(quinquenioCC)
         ).toFixed(2);
 
@@ -363,6 +361,14 @@ employeeController.getProfileData = async (req, res) => {
 
         percepciones.estimulo = estimuloReal && estimuloReal.length > 0 ? estimuloReal[0].estimulo : percepciones.estimulo;
 
+        const sinAPICN = await query("PERSONAL_SIN_API", {
+          id_employee: new ObjectId(employee[0]._id),
+        });
+
+        if (sinAPICN.length > 0) {
+          delete percepciones.api_contrato;
+        }
+
         if (employee[0].NUMQUIN > 0) {
           const quinquenio = await querysql(
             `SELECT quin_${employee[0].NUMQUIN} FROM quin_confianza WHERE nivel = ?`,
@@ -380,7 +386,7 @@ employeeController.getProfileData = async (req, res) => {
           parseFloat(percepciones.canasta_basica) +
           parseFloat(percepciones.psm) +
           parseFloat(percepciones.estimulo) +
-          parseFloat(percepciones.api_contrato) +
+          parseFloat(percepciones.api_contrato || 0) +
           parseFloat(quinquenioCN)
         ).toFixed(2);
 
@@ -435,6 +441,14 @@ employeeController.getProfileData = async (req, res) => {
         );
         percepciones = percepciones[0];
 
+        const sinAPIMM = await query("PERSONAL_SIN_API", {
+          id_employee: new ObjectId(employee[0]._id),
+        });
+
+        if (sinAPIMM.length > 0) {
+          delete percepciones.api_mms;
+        }
+
         if (employee[0].NUMQUIN > 0) {
           const quinquenio = await querysql(
             `SELECT quin_${employee[0].NUMQUIN} FROM quin_mandosmedios WHERE nivel = ?`,
@@ -451,7 +465,7 @@ employeeController.getProfileData = async (req, res) => {
           parseFloat(percepciones.sueldo_base) +
           parseFloat(percepciones.psm) +
           parseFloat(percepciones.comp_fija_garan) +
-          parseFloat(percepciones.api_mms) +
+          parseFloat(percepciones.api_mms || 0) +
           parseFloat(quinquenioMms)
         ).toFixed(2);
 
@@ -1241,6 +1255,14 @@ employeeController.getUnifiedProfileData = async (req, res) => {
 
         percepciones.estimulo = estimuloReal && estimuloReal.length > 0 ? estimuloReal[0].estimulo : percepciones.estimulo;
 
+        const sinAPICC = await query("PERSONAL_SIN_API", {
+          id_employee: new ObjectId(employee[0]._id),
+        });
+
+        if (sinAPICC.length > 0) {
+          delete percepciones.api_contrato;
+        }
+
         if (employee[0].NUMQUIN > 0) {
           const quinquenio = await querysql(
             `SELECT quin_${employee[0].NUMQUIN} FROM quin_confianza WHERE nivel = ?`,
@@ -1258,7 +1280,7 @@ employeeController.getUnifiedProfileData = async (req, res) => {
           parseFloat(percepciones.canasta_basica) +
           parseFloat(percepciones.psm) +
           parseFloat(percepciones.estimulo) +
-          parseFloat(percepciones.api_contrato) +
+          parseFloat(percepciones.api_contrato || 0) +
           parseFloat(quinquenioCC)
         ).toFixed(2);
 
@@ -1315,6 +1337,14 @@ employeeController.getUnifiedProfileData = async (req, res) => {
 
         percepciones.estimulo = estimuloReal && estimuloReal.length > 0 ? estimuloReal[0].estimulo : percepciones.estimulo;
 
+        const sinAPICN = await query("PERSONAL_SIN_API", {
+          id_employee: new ObjectId(employee[0]._id),
+        });
+
+        if (sinAPICN.length > 0) {
+          delete percepciones.api_contrato;
+        }
+
         if (employee[0].NUMQUIN > 0) {
           const quinquenio = await querysql(
             `SELECT quin_${employee[0].NUMQUIN} FROM quin_confianza WHERE nivel = ?`,
@@ -1332,7 +1362,7 @@ employeeController.getUnifiedProfileData = async (req, res) => {
           parseFloat(percepciones.canasta_basica) +
           parseFloat(percepciones.psm) +
           parseFloat(percepciones.estimulo) +
-          parseFloat(percepciones.api_contrato) +
+          parseFloat(percepciones.api_contrato || 0) +
           parseFloat(quinquenioCN)
         ).toFixed(2);
 
@@ -1387,6 +1417,14 @@ employeeController.getUnifiedProfileData = async (req, res) => {
         );
         percepciones = percepciones[0];
 
+        const sinAPIMM = await query("PERSONAL_SIN_API", {
+          id_employee: new ObjectId(employee[0]._id),
+        });
+
+        if (sinAPIMM.length > 0) {
+          delete percepciones.api_mms;
+        }
+
         if (employee[0].NUMQUIN > 0) {
           const quinquenio = await querysql(
             `SELECT quin_${employee[0].NUMQUIN} FROM quin_mandosmedios WHERE nivel = ?`,
@@ -1403,7 +1441,7 @@ employeeController.getUnifiedProfileData = async (req, res) => {
           parseFloat(percepciones.sueldo_base) +
           parseFloat(percepciones.psm) +
           parseFloat(percepciones.comp_fija_garan) +
-          parseFloat(percepciones.api_mms) +
+          parseFloat(percepciones.api_mms || 0) +
           parseFloat(quinquenioMms)
         ).toFixed(2);
 

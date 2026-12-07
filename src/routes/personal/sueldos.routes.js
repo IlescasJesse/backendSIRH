@@ -31,4 +31,10 @@ router.put("/updateGasadmi", verifyToken, requirePermission(['PSL-ASQ']), sueldo
 // Ruta para eliminar un empleado que tiene la percepción gasadmi
 router.delete("/deleteGasadmi", verifyToken, requirePermission(['PSL-ASQ']), sueldosController.deleteGasadmi);
 
+// Ruta para agregar un empleado para que no tenga la percepción de API
+router.post("/newEmployeeSinApi", verifyToken, requirePermission(['PSL-ASQ']), sueldosController.newNoAPI);
+
+// Ruta para que un empleado vueva a tener la percepción de API
+router.delete("/deleteEmployeeSinApi", verifyToken, requirePermission(['PSL-ASQ']), sueldosController.deleteNoAPI);
+
 module.exports = router;

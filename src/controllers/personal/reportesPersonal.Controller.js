@@ -204,6 +204,7 @@ reportesPersonalController.getDataPersonalizada = async (req, res) => {
   let licencias = [];
   let personalGasadmi = [];
   let personalEstimulo = [];
+  let personalSinAPI = [];
 
   const baseMap = new Map();
   const contratoMap = new Map();
@@ -215,6 +216,7 @@ reportesPersonalController.getDataPersonalizada = async (req, res) => {
   const licenciaMap = new Map();
   const gasadmiMap = new Map();
   const estimuloMap = new Map();
+  const sinAPIMap = new Map();
 
   const buscarISR = (sueldoGravable) => {
     return isrTable.find(r =>
@@ -364,6 +366,12 @@ reportesPersonalController.getDataPersonalizada = async (req, res) => {
           percepciones.estimulo = estimuloRealConfianza.estimulo;
         }
 
+        const sinAPICC = sinAPIMap.get(String(employee._id));
+
+        if (sinAPICC) {
+          delete percepciones.api_contrato;
+        }
+
         // ✅ ELIMINAR cualquier quinquenio previo
         Object.keys(percepciones).forEach(key => {
           if (key.startsWith("QUINQUENIOS")) {
@@ -388,7 +396,7 @@ reportesPersonalController.getDataPersonalizada = async (req, res) => {
           parseFloat(percepciones.canasta_basica) +
           parseFloat(percepciones.psm) +
           parseFloat(percepciones.estimulo) +
-          parseFloat(percepciones.api_contrato) +
+          parseFloat(percepciones.api_contrato || 0) +
           parseFloat(quinquenioCC)
         ).toFixed(2);
 
@@ -437,6 +445,12 @@ reportesPersonalController.getDataPersonalizada = async (req, res) => {
           percepciones.estimulo = estimuloRealNombramiento.estimulo;
         }
 
+        const sinAPICN = sinAPIMap.get(String(employee._id));
+
+        if (sinAPICN) {
+          delete percepciones.api_contrato;
+        }
+
         // ✅ ELIMINAR cualquier quinquenio previo
         Object.keys(percepciones).forEach(key => {
           if (key.startsWith("QUINQUENIOS")) {
@@ -461,7 +475,7 @@ reportesPersonalController.getDataPersonalizada = async (req, res) => {
           parseFloat(percepciones.canasta_basica) +
           parseFloat(percepciones.psm) +
           parseFloat(percepciones.estimulo) +
-          parseFloat(percepciones.api_contrato) +
+          parseFloat(percepciones.api_contrato || 0) +
           parseFloat(quinquenioCN)
         ).toFixed(2);
 
@@ -511,6 +525,12 @@ reportesPersonalController.getDataPersonalizada = async (req, res) => {
         if (!catalogoMM) break;
         percepciones = { ...catalogoMM };
 
+        const sinAPIMM = sinAPIMap.get(String(employee._id));
+
+        if (sinAPIMM) {
+          delete percepciones.api_mms;
+        }
+
         // ✅ ELIMINAR cualquier quinquenio previo
         Object.keys(percepciones).forEach(key => {
           if (key.startsWith("QUINQUENIOS")) {
@@ -534,7 +554,7 @@ reportesPersonalController.getDataPersonalizada = async (req, res) => {
           parseFloat(percepciones.sueldo_base) +
           parseFloat(percepciones.psm) +
           parseFloat(percepciones.comp_fija_garan) +
-          parseFloat(percepciones.api_mms) +
+          parseFloat(percepciones.api_mms || 0) +
           parseFloat(quinquenioMms)
         ).toFixed(2);
 
@@ -642,7 +662,8 @@ reportesPersonalController.getDataPersonalizada = async (req, res) => {
       subsidioISR,
       licencias,
       personalGasadmi,
-      personalEstimulo
+      personalEstimulo,
+      personalSinAPI
     ] = await Promise.all([
       necesitaNomina ? querysql(`SELECT * FROM catalogo_base`) : Promise.resolve([]),
       necesitaNomina ? querysql(`SELECT * FROM catalogo_contrato`) : Promise.resolve([]),
@@ -656,7 +677,8 @@ reportesPersonalController.getDataPersonalizada = async (req, res) => {
 
       necesitaLicencias ? query("LICENCIAS", { status: 1 }) : Promise.resolve([]),
       necesitaGasadmi ? query("PERSONAL_GASADMI", {}) : Promise.resolve([]),
-      necesitaEstimulo ? query("PERSONAL_ESTIMULO", {}) : Promise.resolve([])
+      necesitaEstimulo ? query("PERSONAL_ESTIMULO", {}) : Promise.resolve([]),
+      necesitaNomina ? query("PERSONAL_SIN_API", {}) : Promise.resolve([])
     ]);
 
     catalogoBase.forEach(x => baseMap.set(String(x.nivel), x));
@@ -670,6 +692,7 @@ reportesPersonalController.getDataPersonalizada = async (req, res) => {
     licencias.forEach(x => licenciaMap.set(String(x.id_employee), true));
     personalGasadmi.forEach(x => gasadmiMap.set(String(x.id_employee), x));
     personalEstimulo.forEach(x => estimuloMap.set(String(x.id_employee), x));
+    personalSinAPI.forEach(x => sinAPIMap.set(String(x.id_employee), x));
 
     let filtro = {};
 
@@ -1365,7 +1388,8 @@ reportesPersonalController.getPlantillaXLSX = async (req, res) => {
     delegaciones,
     licencias,
     personalGasadmi,
-    personalEstimulo
+    personalEstimulo,
+    personalSinApi
   ] = await Promise.all([
     querysql(`SELECT * FROM catalogo_base`),
     querysql(`SELECT * FROM catalogo_contrato`),
@@ -1380,7 +1404,8 @@ reportesPersonalController.getPlantillaXLSX = async (req, res) => {
 
     query("LICENCIAS", { status: 1 }),
     query("PERSONAL_GASADMI", {}),
-    query("PERSONAL_ESTIMULO", {})
+    query("PERSONAL_ESTIMULO", {}),
+    query("PERSONAL_SIN_API", {})
   ]);
 
   const baseMap = new Map();
@@ -1420,6 +1445,12 @@ reportesPersonalController.getPlantillaXLSX = async (req, res) => {
 
   personalEstimulo.forEach(x => {
     estimuloMap.set(String(x.id_employee), x);
+  });
+
+  const sinAPIMap = new Map();
+
+  personalSinApi.forEach(x => {
+    sinAPIMap.set(String(x.id_employee), x);
   });
 
   const buscarISR = (sueldoGravable) => {
@@ -1563,6 +1594,12 @@ reportesPersonalController.getPlantillaXLSX = async (req, res) => {
           percepciones.estimulo = estimuloRealConfianza.estimulo;
         }
 
+        const sinAPICC = sinAPIMap.get(String(employee._id));
+
+        if (sinAPICC) {
+          delete percepciones.api_contrato;
+        }
+
         // ✅ ELIMINAR cualquier quinquenio previo
         Object.keys(percepciones).forEach(key => {
           if (key.startsWith("QUINQUENIOS")) {
@@ -1587,7 +1624,7 @@ reportesPersonalController.getPlantillaXLSX = async (req, res) => {
           parseFloat(percepciones.canasta_basica) +
           parseFloat(percepciones.psm) +
           parseFloat(percepciones.estimulo) +
-          parseFloat(percepciones.api_contrato) +
+          parseFloat(percepciones.api_contrato || 0) +
           parseFloat(quinquenioCC)
         ).toFixed(2);
 
@@ -1629,6 +1666,12 @@ reportesPersonalController.getPlantillaXLSX = async (req, res) => {
           percepciones.estimulo = estimuloRealNombramiento.estimulo;
         }
 
+        const sinAPICN = sinAPIMap.get(String(employee._id));
+
+        if (sinAPICN) {
+          delete percepciones.api_contrato;
+        }
+
         // ✅ ELIMINAR cualquier quinquenio previo
         Object.keys(percepciones).forEach(key => {
           if (key.startsWith("QUINQUENIOS")) {
@@ -1653,7 +1696,7 @@ reportesPersonalController.getPlantillaXLSX = async (req, res) => {
           parseFloat(percepciones.canasta_basica) +
           parseFloat(percepciones.psm) +
           parseFloat(percepciones.estimulo) +
-          parseFloat(percepciones.api_contrato) +
+          parseFloat(percepciones.api_contrato || 0) +
           parseFloat(quinquenioCN)
         ).toFixed(2);
 
@@ -1696,6 +1739,12 @@ reportesPersonalController.getPlantillaXLSX = async (req, res) => {
         percepciones = { ...mandosMap.get(nivel) };
         if (!percepciones) break;
 
+        const sinAPIMM = sinAPIMap.get(String(employee._id));
+
+        if (sinAPIMM) {
+          delete percepciones.api_mms;
+        }
+
         // ✅ ELIMINAR cualquier quinquenio previo
         Object.keys(percepciones).forEach(key => {
           if (key.startsWith("QUINQUENIOS")) {
@@ -1719,7 +1768,7 @@ reportesPersonalController.getPlantillaXLSX = async (req, res) => {
           parseFloat(percepciones.sueldo_base) +
           parseFloat(percepciones.psm) +
           parseFloat(percepciones.comp_fija_garan) +
-          parseFloat(percepciones.api_mms) +
+          parseFloat(percepciones.api_mms || 0) +
           parseFloat(quinquenioMms)
         ).toFixed(2);
 
@@ -2964,17 +3013,7 @@ reportesPersonalController.getPlantillaReportArea = async (req, res) => {
 
           const sueldoBase = parseFloat(percepciones.sueldo_base);
 
-          // Determinar si la quincena actual es de 16 días (segunda quincena de mes con 31 días) para aunmentar el día de ajuste
-          // const now = new Date();
-          // const day = now.getDate();
-          // const month = now.getMonth() + 1;
-          // const isSegundaQuincena16Dias = day > 15 && [1, 3, 5, 7, 8, 10, 12].includes(month);
-
           let sueldoGravableB;
-          // if (isSegundaQuincena16Dias) {
-          //   const diaAjuste = percepciones.sueldo_base / 30;
-          //   percepciones.dia_ajuste = diaAjuste.toFixed(2);
-          // }
 
           const quinquenioBase = Object.entries(percepciones)
             .find(([key]) => key.startsWith("QUINQUENIOS"))?.[1] || 0;
@@ -3050,6 +3089,14 @@ reportesPersonalController.getPlantillaReportArea = async (req, res) => {
 
           percepciones.estimulo = estimuloReal && estimuloReal.length > 0 ? estimuloReal[0].estimulo : percepciones.estimulo;
 
+          const sinAPICC = await query("PERSONAL_SIN_API", {
+            id_employee: new ObjectId(employee._id),
+          });
+
+          if (sinAPICC.length > 0) {
+            delete percepciones.api_contrato;
+          }
+
           // ✅ ELIMINAR cualquier quinquenio previo
           Object.keys(percepciones).forEach(key => {
             if (key.startsWith("QUINQUENIOS")) {
@@ -3082,7 +3129,7 @@ reportesPersonalController.getPlantillaReportArea = async (req, res) => {
             parseFloat(percepciones.canasta_basica) +
             parseFloat(percepciones.psm) +
             parseFloat(percepciones.estimulo) +
-            parseFloat(percepciones.api_contrato) +
+            parseFloat(percepciones.api_contrato || 0) +
             parseFloat(quinquenioCC)
           ).toFixed(2);
 
@@ -3136,6 +3183,14 @@ reportesPersonalController.getPlantillaReportArea = async (req, res) => {
 
           percepciones.estimulo = estimuloReal && estimuloReal.length > 0 ? estimuloReal[0].estimulo : percepciones.estimulo;
 
+          const sinAPICN = await query("PERSONAL_SIN_API", {
+            id_employee: new ObjectId(employee._id),
+          });
+
+          if (sinAPICN.length > 0) {
+            delete percepciones.api_contrato;
+          }
+
           // ✅ ELIMINAR cualquier quinquenio previo
           Object.keys(percepciones).forEach(key => {
             if (key.startsWith("QUINQUENIOS")) {
@@ -3168,7 +3223,7 @@ reportesPersonalController.getPlantillaReportArea = async (req, res) => {
             parseFloat(percepciones.canasta_basica) +
             parseFloat(percepciones.psm) +
             parseFloat(percepciones.estimulo) +
-            parseFloat(percepciones.api_contrato) +
+            parseFloat(percepciones.api_contrato || 0) +
             parseFloat(quinquenioCN)
           ).toFixed(2);
 
@@ -3225,6 +3280,14 @@ reportesPersonalController.getPlantillaReportArea = async (req, res) => {
           percepciones = { ...mandosMap.get(nivel) };
           if (!percepciones) break;
 
+          const sinAPIMM = await query("PERSONAL_SIN_API", {
+            id_employee: new ObjectId(employee._id),
+          });
+
+          if (sinAPIMM.length > 0) {
+            delete percepciones.api_mms;
+          }
+
           // ✅ ELIMINAR cualquier quinquenio previo
           Object.keys(percepciones).forEach(key => {
             if (key.startsWith("QUINQUENIOS")) {
@@ -3256,7 +3319,7 @@ reportesPersonalController.getPlantillaReportArea = async (req, res) => {
             parseFloat(percepciones.sueldo_base) +
             parseFloat(percepciones.psm) +
             parseFloat(percepciones.comp_fija_garan) +
-            parseFloat(percepciones.api_mms) +
+            parseFloat(percepciones.api_mms || 0) +
             parseFloat(quinquenioMms)
           ).toFixed(2);
 

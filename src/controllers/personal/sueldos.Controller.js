@@ -29,6 +29,10 @@ sueldosController.getSueldosAndQuin = async (req, res) => {
 
         const gasadmi = await query("PERSONAL_GASADMI");
 
+        const api = await query("PERSONAL_SIN_API");
+
+        console.log(api)
+
         const estimulosWithEmployee = await Promise.all(
             estimulos.map(async (estimulo) => {
                 let employeeInfo = null;
@@ -43,9 +47,9 @@ sueldosController.getSueldosAndQuin = async (req, res) => {
 
                 return {
                     ...estimulo,
-                    NOMBRE: employeeInfo.status === 1 ? `${employeeInfo.APE_PAT || ''} ${employeeInfo.APE_MAT || ''} ${employeeInfo.NOMBRES || ''}`.trim() : 'V A C A N T E',
-                    NUMPLA: employeeInfo.NUMPLA || null,
-                    TIPONOM: employeeInfo.TIPONOM || null,
+                    NOMBRE: employeeInfo?.status === 1 ? `${employeeInfo.APE_PAT || ''} ${employeeInfo.APE_MAT || ''} ${employeeInfo.NOMBRES || ''}`.trim() : 'V A C A N T E',
+                    NUMPLA: employeeInfo?.NUMPLA || null,
+                    TIPONOM: employeeInfo?.TIPONOM || null,
                 };
             })
         );
@@ -64,12 +68,72 @@ sueldosController.getSueldosAndQuin = async (req, res) => {
 
                 return {
                     ...estimulo,
-                    NOMBRE: employeeInfo.status === 1 ? `${employeeInfo.APE_PAT || ''} ${employeeInfo.APE_MAT || ''} ${employeeInfo.NOMBRES || ''}`.trim() : 'V A C A N T E',
-                    NUMPLA: employeeInfo.NUMPLA || null,
-                    TIPONOM: employeeInfo.TIPONOM || null,
+                    NOMBRE: employeeInfo?.status === 1 ? `${employeeInfo.APE_PAT || ''} ${employeeInfo.APE_MAT || ''} ${employeeInfo.NOMBRES || ''}`.trim() : 'V A C A N T E',
+                    NUMPLA: employeeInfo?.NUMPLA || null,
+                    TIPONOM: employeeInfo?.TIPONOM || null,
                 };
             })
         );
+
+        const apiWithEmployeeCC = (
+            await Promise.all(
+                api.map(async (estimulo) => {
+                    let employeeInfo = null;
+
+                    if (estimulo.id_employee && ObjectId.isValid(String(estimulo.id_employee))) {
+                        const employeeResult = await query("PLANTILLA", {
+                            _id: new ObjectId(String(estimulo.id_employee)),
+                            TIPONOM: { $in: ["FCT", "CCT", "FCO", "511", "F53", "M53"] },
+                        });
+
+                        employeeInfo = Array.isArray(employeeResult)
+                            ? employeeResult[0] || null
+                            : null;
+                    }
+
+                    if (!employeeInfo || employeeInfo.status !== 1) {
+                        return null;
+                    }
+
+                    return {
+                        ...estimulo,
+                        NOMBRE: `${employeeInfo.APE_PAT || ''} ${employeeInfo.APE_MAT || ''} ${employeeInfo.NOMBRES || ''}`.trim(),
+                        NUMPLA: employeeInfo.NUMPLA || null,
+                        TIPONOM: employeeInfo.TIPONOM || null,
+                    };
+                })
+            )
+        ).filter((estimulo) => estimulo !== null);
+
+        const apiWithEmployeeMM = (
+            await Promise.all(
+                api.map(async (estimulo) => {
+                    let employeeInfo = null;
+
+                    if (estimulo.id_employee && ObjectId.isValid(String(estimulo.id_employee))) {
+                        const employeeResult = await query("PLANTILLA", {
+                            _id: new ObjectId(String(estimulo.id_employee)),
+                            TIPONOM: { $in: ["MMS", "FMM"] },
+                        });
+
+                        employeeInfo = Array.isArray(employeeResult)
+                            ? employeeResult[0] || null
+                            : null;
+                    }
+
+                    if (!employeeInfo || employeeInfo.status !== 1) {
+                        return null;
+                    }
+
+                    return {
+                        ...estimulo,
+                        NOMBRE: `${employeeInfo.APE_PAT || ''} ${employeeInfo.APE_MAT || ''} ${employeeInfo.NOMBRES || ''}`.trim(),
+                        NUMPLA: employeeInfo.NUMPLA || null,
+                        TIPONOM: employeeInfo.TIPONOM || null,
+                    };
+                })
+            )
+        ).filter((estimulo) => estimulo !== null);
 
 
         const data = {
@@ -84,7 +148,9 @@ sueldosController.getSueldosAndQuin = async (req, res) => {
                 MANDOS_MEDIOS: quinMandosMedios
             },
             ESTIMULOS: estimulosWithEmployee,
-            GASADMI: gasadmiWithEmployee
+            GASADMI: gasadmiWithEmployee,
+            API_CC: apiWithEmployeeCC,
+            API_MM: apiWithEmployeeMM
         };
 
         const userAction = {
@@ -465,6 +531,90 @@ sueldosController.deleteGasadmi = async (req, res) => {
     } catch (error) {
         console.error(error);
         res.status(500).json({ message: "Error al eliminar el gasadmi" });
+    }
+}
+
+sueldosController.newNoAPI = async (req, res) => {
+    const { user } = req;
+    const currentDateTime = new Date().toLocaleString("es-MX", {
+        timeZone: "America/Mexico_City",
+    });
+
+    try {
+        const { id_employee } = req.body.data;
+
+        if (!id_employee) {
+            return res.status(400).json({ message: "Información faltante que es requerida" });
+        }
+
+        const employee = await query("PLANTILLA", { _id: new ObjectId(id_employee) });
+
+        if (employee.length === 0) {
+            return res.status(404).json({ message: "Empleado no encontrado" });
+        }
+
+        const existingApi = await query("PERSONAL_SIN_API", {
+            id_employee: new ObjectId(id_employee),
+        });
+
+        if (existingApi.length > 0) {
+            return res.status(409).json({ message: "Empleado sin API ya registrado" });
+        }
+
+        const userAction = {
+            username: user.username,
+            module: "PSL-CE",
+            action: `AGREGÓ AL EMPLEADO CON ID: "${id_employee}" PARA QUE NO MUESTRE LA PERCEPCIÓN DE API`,
+            timestamp: currentDateTime,
+        };
+
+        const data = {
+            id_employee: new ObjectId(id_employee)
+        }
+
+        await insertOne("USER_ACTIONS", userAction);
+        await insertOne("PERSONAL_SIN_API", data)
+
+        return res.json({ message: "Información registrada correctamente" });
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ message: "Error al registrar la información" });
+    }
+}
+
+sueldosController.deleteNoAPI = async (req, res) => {
+    const { user } = req;
+    const currentDateTime = new Date().toLocaleString("es-MX", {
+        timeZone: "America/Mexico_City",
+    });
+
+    try {
+        const { id, id_employee } = req.body;
+
+        const existingApi = await query("PERSONAL_SIN_API", {
+            id_employee: new ObjectId(id_employee),
+        });
+
+        if (existingApi.length === 0) {
+            return res.status(404).json({ message: "Personal sin API no encontrado" });
+        }
+
+        const userAction = {
+            username: user.username,
+            module: "PSL-CE",
+            action: `ELIMINÓ EL EMPLEADO CON ID: "${id_employee} PARA QUE MOSTRARÁ LA PERCEPCIÓN DE API NUEVAMENTE"`,
+            timestamp: currentDateTime,
+        };
+
+        await insertOne("USER_ACTIONS", userAction);
+
+        await deleteOne("PERSONAL_SIN_API", {
+            id_employee: new ObjectId(id_employee),
+        });
+        return res.json({ message: "Información eliminada correctamente" });
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ message: "Error al eliminar la información" });
     }
 }
 
