@@ -310,6 +310,22 @@ gafetesController.printCredentialsEstructure = async (req, res) => {
           CM_TO_POINTS,
         );
 
+        const alergia1Lines = splitTextByWidth(
+          employee1.ALERGIA || "",
+          fontBlack,
+          8,
+          5,
+          CM_TO_POINTS,
+        );
+
+        const alergia2Lines = splitTextByWidth(
+          employee2.ALERGIA || "",
+          fontBlack,
+          8,
+          5,
+          CM_TO_POINTS,
+        );
+
         // Procesar APELLIDOS (APE_PAT + A|PE_MAT) con ancho de 6cm
         const apellidos1Text = `${employee1.APE_PAT || ""} ${employee1.APE_MAT || ""
           }`.trim();
@@ -496,22 +512,22 @@ gafetesController.printCredentialsEstructure = async (req, res) => {
             size: 8,
             color: hexToRgb("#9D2449"),
           },
-          {
-            text: employee1.ALERGIAS || "",
-            x: 5.3 * CM_TO_POINTS,
-            y: height - 10.995 * CM_TO_POINTS,
-            font: fontBlack,
-            size: 8,
-            color: rgb(0, 0, 0),
-          },
-          {
-            text: employee2.ALERGIAS || "",
-            x: 5.3 * CM_TO_POINTS,
-            y: height - 24.115 * CM_TO_POINTS,
-            font: fontBlack,
-            size: 8,
-            color: rgb(0, 0, 0),
-          },
+          // {
+          //   text: employee1.ALERGIAS || "",
+          //   x: 5.3 * CM_TO_POINTS,
+          //   y: height - 10.995 * CM_TO_POINTS,
+          //   font: fontBlack,
+          //   size: 8,
+          //   color: rgb(0, 0, 0),
+          // },
+          // {
+          //   text: employee2.ALERGIAS || "",
+          //   x: 5.3 * CM_TO_POINTS,
+          //   y: height - 24.115 * CM_TO_POINTS,
+          //   font: fontBlack,
+          //   size: 8,
+          //   color: rgb(0, 0, 0),
+          // },
         ];
 
         // Insertar los datos en el PDF
@@ -901,6 +917,116 @@ gafetesController.printCredentialsEstructure = async (req, res) => {
           }
         }
 
+        // Insertar ALERGIAS con múltiples líneas
+        if (alergia1Lines.length > 0) {
+          // Primera línea (máximo 5cm) -> subir 0.3 cm
+          const pixelX1 = 5.3 * CM_TO_POINTS;
+          const pixelY1 = height - 10.9999 * CM_TO_POINTS;
+
+          // Espacio vertical entre líneas reducido (0.25 cm)
+          const LINE_SPACING = 0.3 * CM_TO_POINTS;
+
+          // Dibujar primera línea
+          currentPage.drawText(alergia1Lines[0], {
+            x: pixelX1,
+            y: pixelY1,
+            size: 8,
+            font: fontBlack,
+            color: rgb(0, 0, 0),
+          });
+
+          // Segunda línea (si existe)
+          if (alergia1Lines.length > 1) {
+            const secondText = alergia1Lines[1];
+            const pixelY2 = pixelY1 - LINE_SPACING;
+
+            currentPage.drawText(secondText, {
+              x: pixelX1, // misma alineación que la primera
+              y: pixelY2,
+              size: 8,
+              font: fontBlack,
+              color: rgb(0, 0, 0),
+            });
+
+            // Si hay más de dos líneas, crear una tercera con el resto del texto
+            if (alergia1Lines.length > 2) {
+              const remainingText = alergia1Lines.slice(2).join(" ");
+              // Asegurarse que la tercera línea quepa en 5cm (tomar solo la primera línea resultante)
+              const thirdLineParts = splitTextByWidth(
+                remainingText,
+                fontBlack,
+                8,
+                5, // ancho 5cm
+                CM_TO_POINTS,
+              );
+              if (thirdLineParts.length > 0) {
+                const pixelY3 = pixelY2 - LINE_SPACING;
+                currentPage.drawText(thirdLineParts[0], {
+                  x: pixelX1,
+                  y: pixelY3,
+                  size: 8,
+                  font: fontBlack,
+                  color: rgb(0, 0, 0),
+                });
+              }
+            }
+          }
+        }
+
+        if (alergia2Lines.length > 0) {
+          // Primera línea (máximo 5cm) -> subir 0.3 cm
+          const pixelX1 = 5.3 * CM_TO_POINTS;
+          const pixelY1 = height - 24.117 * CM_TO_POINTS;
+
+          // Espacio vertical entre líneas reducido (0.25 cm)
+          const LINE_SPACING = 0.3 * CM_TO_POINTS;
+
+          // Dibujar primera línea
+          currentPage.drawText(alergia2Lines[0], {
+            x: pixelX1,
+            y: pixelY1,
+            size: 8,
+            font: fontBlack,
+            color: rgb(0, 0, 0),
+          });
+
+          // Segunda línea (si existe)
+          if (alergia2Lines.length > 1) {
+            const secondText = alergia2Lines[1];
+            const pixelY2 = pixelY1 - LINE_SPACING;
+
+            currentPage.drawText(secondText, {
+              x: pixelX1, // misma alineación que la primera
+              y: pixelY2,
+              size: 8,
+              font: fontBlack,
+              color: rgb(0, 0, 0),
+            });
+
+            // Si hay más de dos líneas, crear una tercera con el resto del texto
+            if (alergia2Lines.length > 2) {
+              const remainingText = alergia2Lines.slice(2).join(" ");
+              // Asegurarse que la tercera línea quepa en 5cm (tomar solo la primera línea resultante)
+              const thirdLineParts = splitTextByWidth(
+                remainingText,
+                fontBlack,
+                8,
+                5, // ancho 5cm
+                CM_TO_POINTS,
+              );
+              if (thirdLineParts.length > 0) {
+                const pixelY3 = pixelY2 - LINE_SPACING;
+                currentPage.drawText(thirdLineParts[0], {
+                  x: pixelX1,
+                  y: pixelY3,
+                  size: 8,
+                  font: fontBlack,
+                  color: rgb(0, 0, 0),
+                });
+              }
+            }
+          }
+        }
 
       } else {
 
@@ -937,6 +1063,15 @@ gafetesController.printCredentialsEstructure = async (req, res) => {
         // Procesar DOMICILIO (primer renglón 5cm, segundo 5cm)
         const domicilioLines = splitTextByWidth(
           employee.DOMICILIO || "",
+          fontBlack,
+          8,
+          5, // <- ancho cambiado a 5cm
+          CM_TO_POINTS,
+        );
+
+        // Procesar ALERGIAS (primer renglón 5cm, segundo 5cm)
+        const alergiaLines = splitTextByWidth(
+          employee.ALERGIA || "",
           fontBlack,
           8,
           5, // <- ancho cambiado a 5cm
@@ -1038,14 +1173,14 @@ gafetesController.printCredentialsEstructure = async (req, res) => {
             size: 8,
             color: hexToRgb("#9D2449"),
           },
-          {
-            text: employee.ALERGIAS || "",
-            x: 5.85 * CM_TO_POINTS + offsetX + 1 * CM_TO_POINTS, // 1 cm a la derecha
-            y: height - 14.35 * CM_TO_POINTS - offsetY,
-            font: fontBlack,
-            size: 8,
-            color: rgb(0, 0, 0),
-          },
+          // {
+          //   text: employee.ALERGIAS || "",
+          //   x: 5.85 * CM_TO_POINTS + offsetX + 1 * CM_TO_POINTS, // 1 cm a la derecha
+          //   y: height - 14.35 * CM_TO_POINTS - offsetY,
+          //   font: fontBlack,
+          //   size: 8,
+          //   color: rgb(0, 0, 0),
+          // },
         ];
 
         // Insertar los datos en el PDF
@@ -1239,6 +1374,62 @@ gafetesController.printCredentialsEstructure = async (req, res) => {
           }
         }
 
+        // Insertar ALERGIAS con múltiples líneas
+        if (alergiaLines.length > 0) {
+          // Primera línea (máximo 5cm) -> subir 0.3 cm
+          const pixelX1 = 5.85 * CM_TO_POINTS + offsetX + 1 * CM_TO_POINTS;
+          const pixelY1 = height - 14.35 * CM_TO_POINTS - offsetY;
+
+          // Espacio vertical entre líneas reducido (0.25 cm)
+          const LINE_SPACING = 0.3 * CM_TO_POINTS;
+
+          // Dibujar primera línea 
+          currentPage.drawText(alergiaLines[0], {
+            x: pixelX1,
+            y: pixelY1,
+            size: 8,
+            font: fontBlack,
+            color: rgb(0, 0, 0),
+          });
+
+          // Segunda línea (si existe)
+          if (alergiaLines.length > 1) {
+            const secondText = alergiaLines[1];
+            const pixelY2 = pixelY1 - LINE_SPACING;
+
+            currentPage.drawText(secondText, {
+              x: pixelX1, // misma alineación que la primera
+              y: pixelY2,
+              size: 8,
+              font: fontBlack,
+              color: rgb(0, 0, 0),
+            });
+
+            // Si hay más de dos líneas, crear una tercera con el resto del texto
+            if (alergiaLines.length > 2) {
+              const remainingText = alergiaLines.slice(2).join(" ");
+              // Asegurarse que la tercera línea quepa en 5cm (tomar solo la primera línea resultante)
+              const thirdLineParts = splitTextByWidth(
+                remainingText,
+                fontBlack,
+                8,
+                5, // ancho 5cm
+                CM_TO_POINTS,
+              );
+              if (thirdLineParts.length > 0) {
+                const pixelY3 = pixelY2 - LINE_SPACING;
+                currentPage.drawText(thirdLineParts[0], {
+                  x: pixelX1,
+                  y: pixelY3,
+                  size: 8,
+                  font: fontBlack,
+                  color: rgb(0, 0, 0),
+                });
+              }
+            }
+          }
+        }
+
         // Insertar APELLIDOS (APE_PAT + APE_MAT) centrado
         if (apellidosLines.length > 0) {
           const apellidosX = centerText(
@@ -1291,6 +1482,7 @@ gafetesController.printCredentialsEstructure = async (req, res) => {
     });
   }
 };
+
 gafetesController.printCredentialsHonorarios = async (req, res) => {
   const { PDFDocument, rgb } = require("pdf-lib");
   const fontkit = require("@pdf-lib/fontkit");
@@ -1442,6 +1634,22 @@ gafetesController.printCredentialsHonorarios = async (req, res) => {
           CM_TO_POINTS,
         );
 
+        const alergia1Lines = splitTextByWidth(
+          employee1.ALERGIA || "",
+          fontBlack,
+          8,
+          5,
+          CM_TO_POINTS,
+        );
+
+        const alergia2Lines = splitTextByWidth(
+          employee2.ALERGIA || "",
+          fontBlack,
+          8,
+          5,
+          CM_TO_POINTS,
+        );
+
         // Procesar APELLIDOS (APE_PAT + APE_MAT) con ancho de 6cm
         const apellidos1Text = `${employee1.APE_PAT || ""} ${employee1.APE_MAT || ""
           }`.trim();
@@ -1580,22 +1788,22 @@ gafetesController.printCredentialsHonorarios = async (req, res) => {
             size: 8,
             color: hexToRgb("#9D2449"),
           },
-          {
-            text: employee1.ALERGIAS || "",
-            x: 5.3 * CM_TO_POINTS,
-            y: height - 10.71 * CM_TO_POINTS,
-            font: fontBlack,
-            size: 8,
-            color: rgb(0, 0, 0),
-          },
-          {
-            text: employee2.ALERGIAS || "",
-            x: 5.3 * CM_TO_POINTS,
-            y: height - 23.83 * CM_TO_POINTS,
-            font: fontBlack,
-            size: 8,
-            color: rgb(0, 0, 0),
-          },
+          // {
+          //   text: employee1.ALERGIAS || "",
+          //   x: 5.3 * CM_TO_POINTS,
+          //   y: height - 10.71 * CM_TO_POINTS,
+          //   font: fontBlack,
+          //   size: 8,
+          //   color: rgb(0, 0, 0),
+          // },
+          // {
+          //   text: employee2.ALERGIAS || "",
+          //   x: 5.3 * CM_TO_POINTS,
+          //   y: height - 23.83 * CM_TO_POINTS,
+          //   font: fontBlack,
+          //   size: 8,
+          //   color: rgb(0, 0, 0),
+          // },
         ];
 
         // Insertar los datos en el PDF
@@ -1983,6 +2191,118 @@ gafetesController.printCredentialsHonorarios = async (req, res) => {
             }
           }
         }
+
+        // Insertar ALERGIAS con múltiples líneas
+        if (alergia1Lines.length > 0) {
+          // Primera línea (máximo 5cm) -> subir 0.3 cm
+          const pixelX1 = 5.3 * CM_TO_POINTS;
+          const pixelY1 = height - 10.71 * CM_TO_POINTS;
+
+          // Espacio vertical entre líneas reducido (0.25 cm)
+          const LINE_SPACING = 0.3 * CM_TO_POINTS;
+
+          // Dibujar primera línea
+          currentPage.drawText(alergia1Lines[0], {
+            x: pixelX1,
+            y: pixelY1,
+            size: 8,
+            font: fontBlack,
+            color: rgb(0, 0, 0),
+          });
+
+          // Segunda línea (si existe)
+          if (alergia1Lines.length > 1) {
+            const secondText = alergia1Lines[1];
+            const pixelY2 = pixelY1 - LINE_SPACING;
+
+            currentPage.drawText(secondText, {
+              x: pixelX1, // misma alineación que la primera
+              y: pixelY2,
+              size: 8,
+              font: fontBlack,
+              color: rgb(0, 0, 0),
+            });
+
+            // Si hay más de dos líneas, crear una tercera con el resto del texto
+            if (alergia1Lines.length > 2) {
+              const remainingText = alergia1Lines.slice(2).join(" ");
+              // Asegurarse que la tercera línea quepa en 5cm (tomar solo la primera línea resultante)
+              const thirdLineParts = splitTextByWidth(
+                remainingText,
+                fontBlack,
+                8,
+                5, // ancho 5cm
+                CM_TO_POINTS,
+              );
+              if (thirdLineParts.length > 0) {
+                const pixelY3 = pixelY2 - LINE_SPACING;
+                currentPage.drawText(thirdLineParts[0], {
+                  x: pixelX1,
+                  y: pixelY3,
+                  size: 8,
+                  font: fontBlack,
+                  color: rgb(0, 0, 0),
+                });
+              }
+            }
+          }
+        }
+
+        if (alergia2Lines.length > 0) {
+          // Primera línea (máximo 5cm) -> subir 0.3 cm
+          const pixelX1 = 5.3 * CM_TO_POINTS;
+          const pixelY1 = height - 23.83 * CM_TO_POINTS;
+
+          // Espacio vertical entre líneas reducido (0.25 cm)
+          const LINE_SPACING = 0.3 * CM_TO_POINTS;
+
+          // Dibujar primera línea
+          currentPage.drawText(alergia2Lines[0], {
+            x: pixelX1,
+            y: pixelY1,
+            size: 8,
+            font: fontBlack,
+            color: rgb(0, 0, 0),
+          });
+
+          // Segunda línea (si existe)
+          if (alergia2Lines.length > 1) {
+            const secondText = alergia2Lines[1];
+            const pixelY2 = pixelY1 - LINE_SPACING;
+
+            currentPage.drawText(secondText, {
+              x: pixelX1, // misma alineación que la primera
+              y: pixelY2,
+              size: 8,
+              font: fontBlack,
+              color: rgb(0, 0, 0),
+            });
+
+            // Si hay más de dos líneas, crear una tercera con el resto del texto
+            if (alergia2Lines.length > 2) {
+              const remainingText = alergia2Lines.slice(2).join(" ");
+              // Asegurarse que la tercera línea quepa en 5cm (tomar solo la primera línea resultante)
+              const thirdLineParts = splitTextByWidth(
+                remainingText,
+                fontBlack,
+                8,
+                5, // ancho 5cm
+                CM_TO_POINTS,
+              );
+              if (thirdLineParts.length > 0) {
+                const pixelY3 = pixelY2 - LINE_SPACING;
+                currentPage.drawText(thirdLineParts[0], {
+                  x: pixelX1,
+                  y: pixelY3,
+                  size: 8,
+                  font: fontBlack,
+                  color: rgb(0, 0, 0),
+                });
+              }
+            }
+          }
+        }
+
       } else {
 
         const employee = employee1;
@@ -2018,6 +2338,15 @@ gafetesController.printCredentialsHonorarios = async (req, res) => {
         // Procesar DOMICILIO (primer renglón 5cm, segundo 5cm)
         const domicilioLines = splitTextByWidth(
           employee.DOMICILIO || "",
+          fontBlack,
+          8,
+          5, // <- ancho cambiado a 5cm
+          CM_TO_POINTS,
+        );
+
+        // Procesar ALERGIAS (primer renglón 5cm, segundo 5cm)
+        const alergiaLines = splitTextByWidth(
+          employee.ALERGIA || "",
           fontBlack,
           8,
           5, // <- ancho cambiado a 5cm
@@ -2095,14 +2424,14 @@ gafetesController.printCredentialsHonorarios = async (req, res) => {
             size: 8,
             color: hexToRgb("#9D2449"),
           },
-          {
-            text: employee.ALERGIAS || "",
-            x: 5.8 * CM_TO_POINTS + offsetX + 1 * CM_TO_POINTS, // 1 cm a la derecha
-            y: height - 14.03 * CM_TO_POINTS - offsetY,
-            font: fontBlack,
-            size: 8,
-            color: rgb(0, 0, 0),
-          },
+          // {
+          //   text: employee.ALERGIAS || "",
+          //   x: 5.8 * CM_TO_POINTS + offsetX + 1 * CM_TO_POINTS, // 1 cm a la derecha
+          //   y: height - 14.03 * CM_TO_POINTS - offsetY,
+          //   font: fontBlack,
+          //   size: 8,
+          //   color: rgb(0, 0, 0),
+          // },
         ];
 
         // Insertar los datos en el PDF
@@ -2274,6 +2603,62 @@ gafetesController.printCredentialsHonorarios = async (req, res) => {
             // Si hay más de dos líneas, crear una tercera con el resto del texto
             if (domicilioLines.length > 2) {
               const remainingText = domicilioLines.slice(2).join(" ");
+              // Asegurarse que la tercera línea quepa en 5cm (tomar solo la primera línea resultante)
+              const thirdLineParts = splitTextByWidth(
+                remainingText,
+                fontBlack,
+                8,
+                5, // ancho 5cm
+                CM_TO_POINTS,
+              );
+              if (thirdLineParts.length > 0) {
+                const pixelY3 = pixelY2 - LINE_SPACING;
+                currentPage.drawText(thirdLineParts[0], {
+                  x: pixelX1,
+                  y: pixelY3,
+                  size: 8,
+                  font: fontBlack,
+                  color: rgb(0, 0, 0),
+                });
+              }
+            }
+          }
+        }
+
+        // Insertar ALERGIAS con múltiples líneas
+        if (alergiaLines.length > 0) {
+          // Primera línea (máximo 5cm) -> subir 0.3 cm
+          const pixelX1 = 5.8 * CM_TO_POINTS + offsetX + 1 * CM_TO_POINTS;
+          const pixelY1 = height - 14.03 * CM_TO_POINTS - offsetY;
+
+          // Espacio vertical entre líneas reducido (0.25 cm)
+          const LINE_SPACING = 0.3 * CM_TO_POINTS;
+
+          // Dibujar primera línea 
+          currentPage.drawText(alergiaLines[0], {
+            x: pixelX1,
+            y: pixelY1,
+            size: 8,
+            font: fontBlack,
+            color: rgb(0, 0, 0),
+          });
+
+          // Segunda línea (si existe)
+          if (alergiaLines.length > 1) {
+            const secondText = alergiaLines[1];
+            const pixelY2 = pixelY1 - LINE_SPACING;
+
+            currentPage.drawText(secondText, {
+              x: pixelX1, // misma alineación que la primera
+              y: pixelY2,
+              size: 8,
+              font: fontBlack,
+              color: rgb(0, 0, 0),
+            });
+
+            // Si hay más de dos líneas, crear una tercera con el resto del texto
+            if (alergiaLines.length > 2) {
+              const remainingText = alergiaLines.slice(2).join(" ");
               // Asegurarse que la tercera línea quepa en 5cm (tomar solo la primera línea resultante)
               const thirdLineParts = splitTextByWidth(
                 remainingText,
@@ -2499,6 +2884,22 @@ gafetesController.printCredentialsServicios = async (req, res) => {
           CM_TO_POINTS,
         );
 
+        const alergia1Lines = splitTextByWidth(
+          employee1.ALERGIA || "",
+          fontBlack,
+          8,
+          5,
+          CM_TO_POINTS,
+        );
+
+        const alergia2Lines = splitTextByWidth(
+          employee2.ALERGIA || "",
+          fontBlack,
+          8,
+          5,
+          CM_TO_POINTS,
+        );
+
         // Procesar APELLIDOS (APE_PAT + APE_MAT) con ancho de 6cm
         const apellidos1Text = `${employee1.APE_PAT || ""} ${employee1.APE_MAT || ""
           }`.trim();
@@ -2637,22 +3038,22 @@ gafetesController.printCredentialsServicios = async (req, res) => {
             size: 8,
             color: hexToRgb("#9D2449"),
           },
-          {
-            text: employee1.ALERGIAS || "",
-            x: 5.3 * CM_TO_POINTS,
-            y: height - 10.71 * CM_TO_POINTS,
-            font: fontBlack,
-            size: 8,
-            color: rgb(0, 0, 0),
-          },
-          {
-            text: employee2.ALERGIAS || "",
-            x: 5.3 * CM_TO_POINTS,
-            y: height - 23.83 * CM_TO_POINTS,
-            font: fontBlack,
-            size: 8,
-            color: rgb(0, 0, 0),
-          },
+          // {
+          //   text: employee1.ALERGIAS || "",
+          //   x: 5.3 * CM_TO_POINTS,
+          //   y: height - 10.71 * CM_TO_POINTS,
+          //   font: fontBlack,
+          //   size: 8,
+          //   color: rgb(0, 0, 0),
+          // },
+          // {
+          //   text: employee2.ALERGIAS || "",
+          //   x: 5.3 * CM_TO_POINTS,
+          //   y: height - 23.83 * CM_TO_POINTS,
+          //   font: fontBlack,
+          //   size: 8,
+          //   color: rgb(0, 0, 0),
+          // },
           {
             text: employee1.AFILIACI || "",
             x: 7.05 * CM_TO_POINTS,
@@ -3056,6 +3457,118 @@ gafetesController.printCredentialsServicios = async (req, res) => {
             }
           }
         }
+
+        // Insertar ALERGIAS con múltiples líneas
+        if (alergia1Lines.length > 0) {
+          // Primera línea (máximo 5cm) -> subir 0.3 cm
+          const pixelX1 = 5.3 * CM_TO_POINTS;
+          const pixelY1 = height - 10.71 * CM_TO_POINTS;
+
+          // Espacio vertical entre líneas reducido (0.25 cm)
+          const LINE_SPACING = 0.3 * CM_TO_POINTS;
+
+          // Dibujar primera línea
+          currentPage.drawText(alergia1Lines[0], {
+            x: pixelX1,
+            y: pixelY1,
+            size: 8,
+            font: fontBlack,
+            color: rgb(0, 0, 0),
+          });
+
+          // Segunda línea (si existe)
+          if (alergia1Lines.length > 1) {
+            const secondText = alergia1Lines[1];
+            const pixelY2 = pixelY1 - LINE_SPACING;
+
+            currentPage.drawText(secondText, {
+              x: pixelX1, // misma alineación que la primera
+              y: pixelY2,
+              size: 8,
+              font: fontBlack,
+              color: rgb(0, 0, 0),
+            });
+
+            // Si hay más de dos líneas, crear una tercera con el resto del texto
+            if (alergia1Lines.length > 2) {
+              const remainingText = alergia1Lines.slice(2).join(" ");
+              // Asegurarse que la tercera línea quepa en 5cm (tomar solo la primera línea resultante)
+              const thirdLineParts = splitTextByWidth(
+                remainingText,
+                fontBlack,
+                8,
+                5, // ancho 5cm
+                CM_TO_POINTS,
+              );
+              if (thirdLineParts.length > 0) {
+                const pixelY3 = pixelY2 - LINE_SPACING;
+                currentPage.drawText(thirdLineParts[0], {
+                  x: pixelX1,
+                  y: pixelY3,
+                  size: 8,
+                  font: fontBlack,
+                  color: rgb(0, 0, 0),
+                });
+              }
+            }
+          }
+        }
+
+        if (alergia2Lines.length > 0) {
+          // Primera línea (máximo 5cm) -> subir 0.3 cm
+          const pixelX1 = 5.3 * CM_TO_POINTS;
+          const pixelY1 = height - 23.83 * CM_TO_POINTS;
+
+          // Espacio vertical entre líneas reducido (0.25 cm)
+          const LINE_SPACING = 0.3 * CM_TO_POINTS;
+
+          // Dibujar primera línea
+          currentPage.drawText(alergia2Lines[0], {
+            x: pixelX1,
+            y: pixelY1,
+            size: 8,
+            font: fontBlack,
+            color: rgb(0, 0, 0),
+          });
+
+          // Segunda línea (si existe)
+          if (alergia2Lines.length > 1) {
+            const secondText = alergia2Lines[1];
+            const pixelY2 = pixelY1 - LINE_SPACING;
+
+            currentPage.drawText(secondText, {
+              x: pixelX1, // misma alineación que la primera
+              y: pixelY2,
+              size: 8,
+              font: fontBlack,
+              color: rgb(0, 0, 0),
+            });
+
+            // Si hay más de dos líneas, crear una tercera con el resto del texto
+            if (alergia2Lines.length > 2) {
+              const remainingText = alergia2Lines.slice(2).join(" ");
+              // Asegurarse que la tercera línea quepa en 5cm (tomar solo la primera línea resultante)
+              const thirdLineParts = splitTextByWidth(
+                remainingText,
+                fontBlack,
+                8,
+                5, // ancho 5cm
+                CM_TO_POINTS,
+              );
+              if (thirdLineParts.length > 0) {
+                const pixelY3 = pixelY2 - LINE_SPACING;
+                currentPage.drawText(thirdLineParts[0], {
+                  x: pixelX1,
+                  y: pixelY3,
+                  size: 8,
+                  font: fontBlack,
+                  color: rgb(0, 0, 0),
+                });
+              }
+            }
+          }
+        }
+
       } else {
 
         const employee = employee1;
@@ -3091,6 +3604,15 @@ gafetesController.printCredentialsServicios = async (req, res) => {
         // Procesar DOMICILIO (primer renglón 5cm, segundo 5cm)
         const domicilioLines = splitTextByWidth(
           employee.DOMICILIO || "",
+          fontBlack,
+          8,
+          5, // <- ancho cambiado a 5cm
+          CM_TO_POINTS,
+        );
+
+        // Procesar ALERGIAS (primer renglón 5cm, segundo 5cm)
+        const alergiaLines = splitTextByWidth(
+          employee.ALERGIA || "",
           fontBlack,
           8,
           5, // <- ancho cambiado a 5cm
@@ -3168,14 +3690,14 @@ gafetesController.printCredentialsServicios = async (req, res) => {
             size: 8,
             color: hexToRgb("#9D2449"),
           },
-          {
-            text: employee.ALERGIAS || "",
-            x: 5.8 * CM_TO_POINTS + offsetX + 1 * CM_TO_POINTS, // 1 cm a la derecha
-            y: height - 14.03 * CM_TO_POINTS - offsetY,
-            font: fontBlack,
-            size: 8,
-            color: rgb(0, 0, 0),
-          },
+          // {
+          //   text: employee.ALERGIAS || "",
+          //   x: 5.8 * CM_TO_POINTS + offsetX + 1 * CM_TO_POINTS, // 1 cm a la derecha
+          //   y: height - 14.03 * CM_TO_POINTS - offsetY,
+          //   font: fontBlack,
+          //   size: 8,
+          //   color: rgb(0, 0, 0),
+          // },
           {
             text: employee.AFILIACI || "",
             x: 7.45 * CM_TO_POINTS + offsetX + 1 * CM_TO_POINTS, // 1 cm a la derecha
@@ -3355,6 +3877,62 @@ gafetesController.printCredentialsServicios = async (req, res) => {
             // Si hay más de dos líneas, crear una tercera con el resto del texto
             if (domicilioLines.length > 2) {
               const remainingText = domicilioLines.slice(2).join(" ");
+              // Asegurarse que la tercera línea quepa en 5cm (tomar solo la primera línea resultante)
+              const thirdLineParts = splitTextByWidth(
+                remainingText,
+                fontBlack,
+                8,
+                5, // ancho 5cm
+                CM_TO_POINTS,
+              );
+              if (thirdLineParts.length > 0) {
+                const pixelY3 = pixelY2 - LINE_SPACING;
+                currentPage.drawText(thirdLineParts[0], {
+                  x: pixelX1,
+                  y: pixelY3,
+                  size: 8,
+                  font: fontBlack,
+                  color: rgb(0, 0, 0),
+                });
+              }
+            }
+          }
+        }
+
+        // Insertar ALERGIAS con múltiples líneas
+        if (alergiaLines.length > 0) {
+          // Primera línea (máximo 5cm) -> subir 0.3 cm
+          const pixelX1 = 5.8 * CM_TO_POINTS + offsetX + 1 * CM_TO_POINTS;
+          const pixelY1 = height - 14.03 * CM_TO_POINTS - offsetY;
+
+          // Espacio vertical entre líneas reducido (0.25 cm)
+          const LINE_SPACING = 0.3 * CM_TO_POINTS;
+
+          // Dibujar primera línea 
+          currentPage.drawText(alergiaLines[0], {
+            x: pixelX1,
+            y: pixelY1,
+            size: 8,
+            font: fontBlack,
+            color: rgb(0, 0, 0),
+          });
+
+          // Segunda línea (si existe)
+          if (alergiaLines.length > 1) {
+            const secondText = alergiaLines[1];
+            const pixelY2 = pixelY1 - LINE_SPACING;
+
+            currentPage.drawText(secondText, {
+              x: pixelX1, // misma alineación que la primera
+              y: pixelY2,
+              size: 8,
+              font: fontBlack,
+              color: rgb(0, 0, 0),
+            });
+
+            // Si hay más de dos líneas, crear una tercera con el resto del texto
+            if (alergiaLines.length > 2) {
+              const remainingText = alergiaLines.slice(2).join(" ");
               // Asegurarse que la tercera línea quepa en 5cm (tomar solo la primera línea resultante)
               const thirdLineParts = splitTextByWidth(
                 remainingText,
