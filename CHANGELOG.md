@@ -2,6 +2,10 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v2.13.6 — 2026-12-08 · ARREGLO
+
+- Cambios realizados para obtener las adscripciones superiores de la adscripcion del empleado y devolver dicha información cuando se consulte el perfil de incidencias, conforme a lo solicitado en el ticket #TEC-SIS-0033 — Isidro Noé Salvador Jiménez (`eda3e11`)
+
 ## v2.13.5 — 2026-12-07 · ARREGLO
 
 - Cambios realizados para que no muestre la percepción de API tanto al consultar el perfil como al generar los reportes si el empleado se encuentra dentro de la colección PERSONAL_SIN_API — Isidro Noé Salvador Jiménez (`c3ebbc8`)
