@@ -290,6 +290,64 @@ incidenciasController.getProfile = async (req, res) => {
 
     const emp = employee[0];
 
+    const statusAsignacion = Array.isArray(emp.STATUS_EMPLEADO)
+      ? emp.STATUS_EMPLEADO.find(item => item.STATUS === "ASIG_LAB")
+      : undefined;
+
+    const ancestrosAdscripcion = await querysql(
+      `
+    WITH RECURSIVE padres AS (
+      SELECT id_adscripcion, nombre, clave, parent_id, 0 AS nivel
+      FROM adscripciones
+      WHERE clave = ?
+      UNION ALL
+      SELECT a.id_adscripcion, a.nombre, a.clave, a.parent_id, padres.nivel + 1
+      FROM adscripciones a
+      JOIN padres ON padres.parent_id = a.id_adscripcion
+    )
+    SELECT * FROM padres ORDER BY nivel DESC;
+    `,
+      [emp.CLAVE]
+    );
+
+    const ancestrosLugarAsignacion = statusAsignacion?.CLAVE != null
+      ? await querysql(
+        `
+      WITH RECURSIVE padres AS (
+        SELECT id_adscripcion, nombre, clave, parent_id, 0 AS nivel
+        FROM adscripciones
+        WHERE clave = ?
+        UNION ALL
+        SELECT a.id_adscripcion, a.nombre, a.clave, a.parent_id, padres.nivel + 1
+        FROM adscripciones a
+        JOIN padres ON padres.parent_id = a.id_adscripcion
+      )
+      SELECT * FROM padres ORDER BY nivel DESC;
+      `,
+        [statusAsignacion.CLAVE]
+      )
+      : [];
+
+    emp.ADSCRIPCION_NIVELES = ancestrosAdscripcion
+      .filter(item => item.parent_id !== null)
+      .slice()
+      .reverse()
+      .map(item => item.nombre)
+      .join(" / ");
+
+    const lugarAdscripcionNiveles = ancestrosLugarAsignacion
+      .filter(item => item.parent_id !== null)
+      .slice()
+      .reverse()
+      .map(item => item.nombre)
+      .join(" / ");
+
+    emp.LUGAR_ADSCRIPCION_NIVELES = lugarAdscripcionNiveles;
+
+    if (statusAsignacion) {
+      statusAsignacion.LUGAR_COMISIONADO_NIVELES = lugarAdscripcionNiveles;
+    }
+
     if (emp.SINDICATO && emp.SINDICATO.DELEGACION) {
       const delegados = await querysql(`
       SELECT * FROM delegaciones
