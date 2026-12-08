@@ -2,6 +2,10 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v2.13.7 — 2026-12-08 · ARREGLO
+
+- Correción en la impresión de gafetes ya que al momento de generar los gafetes y la información del campo de alergías es extensa solo se mostraba en una sola linea y no es multiples, conforme al ticket #TEC-SIS-0036 — Isidro Noé Salvador Jiménez (`2e343de`)
+
 ## v2.13.6 — 2026-12-08 · ARREGLO
 
 - Cambios realizados para obtener las adscripciones superiores de la adscripcion del empleado y devolver dicha información cuando se consulte el perfil de incidencias, conforme a lo solicitado en el ticket #TEC-SIS-0033 — Isidro Noé Salvador Jiménez (`eda3e11`)
