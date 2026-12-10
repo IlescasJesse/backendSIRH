@@ -771,24 +771,6 @@ reportesPersonalController.getDataPersonalizada = async (req, res) => {
       filtro.SEXO = SEXO
     }
 
-    if (FECHA_NAC?.start || FECHA_NAC?.end) {
-      filtro.FECHA_NAC = {};
-
-      if (FECHA_NAC.start) {
-        filtro.FECHA_NAC.$gte = moment.utc(
-          FECHA_NAC.start,
-          'YYYY-MM-DD'
-        ).startOf('day').toDate();
-      }
-
-      if (FECHA_NAC.end) {
-        filtro.FECHA_NAC.$lte = moment.utc(
-          FECHA_NAC.end,
-          'YYYY-MM-DD'
-        ).endOf('day').toDate();
-      }
-    }
-
     if (STATUS_EMPLEADO) {
       if (STATUS_EMPLEADO === "ACTIVO") {
         filtro["$or"] = [
@@ -821,6 +803,68 @@ reportesPersonalController.getDataPersonalizada = async (req, res) => {
     }
 
     let empleadosFiltrados = employees;
+
+    const obtenerNacimientoDeCurp = curp => {
+      if (typeof curp !== 'string') return null;
+
+      const valor = curp.trim().toUpperCase();
+      if (valor.length !== 18) return null;
+
+      const fechaCurp = valor.slice(4, 10);
+      const indicadorSiglo = valor[16];
+
+      if (!/^\d{6}$/.test(fechaCurp) || !/^[A-Z0-9]$/.test(indicadorSiglo)) {
+        return null;
+      }
+
+      const anioCorto = Number(fechaCurp.slice(0, 2));
+      const anio = /^[A-Z]$/.test(indicadorSiglo)
+        ? 2000 + anioCorto
+        : 1900 + anioCorto;
+
+      const nacimiento = moment.utc(
+        `${anio}-${fechaCurp.slice(2, 4)}-${fechaCurp.slice(4, 6)}`,
+        'YYYY-MM-DD',
+        true
+      );
+
+      return nacimiento.isValid() ? nacimiento : null;
+    };
+
+    if (FECHA_NAC?.start || FECHA_NAC?.end) {
+      const parsearDiaMes = valor => {
+        const fecha = moment.utc(`2000/${valor}`, 'YYYY/DD/MM', true);
+        return fecha.isValid() ? Number(fecha.format('MMDD')) : null;
+      };
+
+      const desde = FECHA_NAC.start ? parsearDiaMes(FECHA_NAC.start) : null;
+      const hasta = FECHA_NAC.end ? parsearDiaMes(FECHA_NAC.end) : null;
+
+      if (
+        (FECHA_NAC.start && desde === null) ||
+        (FECHA_NAC.end && hasta === null)
+      ) {
+        return res.status(400).json({
+          message: 'FECHA_NAC debe tener el formato DD/MM'
+        });
+      }
+
+      empleadosFiltrados = empleadosFiltrados.filter(empleado => {
+        const nacimiento = obtenerNacimientoDeCurp(empleado.CURP);
+        if (!nacimiento) return false;
+
+        const diaMes = Number(nacimiento.format('MMDD'));
+
+        if (desde !== null && hasta !== null) {
+          return desde <= hasta
+            ? diaMes >= desde && diaMes <= hasta
+            : diaMes >= desde || diaMes <= hasta;
+        }
+
+        if (desde !== null) return diaMes >= desde;
+        return diaMes <= hasta;
+      });
+    }
 
     if (CLAVE && CLAVE !== null) {
       const claveArray = Array.isArray(CLAVE) ? CLAVE : [CLAVE];
@@ -1286,8 +1330,11 @@ reportesPersonalController.getDataPersonalizada = async (req, res) => {
         return `${dia}-${mes}-${anio}`;
       };
 
+      const nacimientoCurp = obtenerNacimientoDeCurp(item.CURP);
+
       const fila = {
         ...item,
+        FECHA_NAC: nacimientoCurp?.toDate() ?? null,
         SUELDO: Number(percepciones.sueldo_base) || 0.00,
         QUINQUENIO: Number(quinquenio) || 0.00,
         PSM: Number(percepciones.psm) || 0.00,
