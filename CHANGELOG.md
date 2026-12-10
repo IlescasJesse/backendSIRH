@@ -2,6 +2,10 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v2.13.8 — 2026-12-10 · ARREGLO
+
+- Correción para que al generar el reporte personalizado de la plantilla obtenga datos de acuerdo a la fecha de nacimiento sin importar el año, es decir, que busque por meses o días de acuerdo al ticket #TEC-SIS-0042 — Isidro Noé Salvador Jiménez (`06de83a`)
+
 ## v2.13.7 — 2026-12-08 · ARREGLO
 
 - Correción en la impresión de gafetes ya que al momento de generar los gafetes y la información del campo de alergías es extensa solo se mostraba en una sola linea y no es multiples, conforme al ticket #TEC-SIS-0036 — Isidro Noé Salvador Jiménez (`2e343de`)
