@@ -4726,444 +4726,6 @@ reportesPersonalController.getReportSecondJob = async (req, res) => {
 };
 
 reportesPersonalController.getReportBirthday = async (req, res) => {
-  const [
-    catalogoBase,
-    catalogoContrato,
-    catalogoMandos,
-    isrTable,
-    quinBase,
-    quinConfianza,
-    quinMandos,
-    segVida,
-    subsidioISR,
-    delegaciones,
-    licencias,
-    personalGasadmi,
-    personalEstimulo,
-    personalSinApi
-  ] = await Promise.all([
-    querysql(`SELECT * FROM catalogo_base`),
-    querysql(`SELECT * FROM catalogo_contrato`),
-    querysql(`SELECT * FROM catalogo_mandosmedios`),
-    querysql(`SELECT * FROM catalogo_isr`),
-    querysql(`SELECT * FROM quin_base`),
-    querysql(`SELECT * FROM quin_confianza`),
-    querysql(`SELECT * FROM quin_mandosmedios`),
-    querysql(`SELECT * FROM seg_vida`),
-    querysql(`SELECT * FROM subsidio_isr`),
-    querysql(`SELECT * FROM delegaciones`),
-
-    query("LICENCIAS", { status: 1 }),
-    query("PERSONAL_GASADMI", {}),
-    query("PERSONAL_ESTIMULO", {}),
-    query("PERSONAL_SIN_API", {})
-  ]);
-
-  const baseMap = new Map();
-  catalogoBase.forEach(x => baseMap.set(String(x.nivel), x));
-
-  const contratoMap = new Map();
-  catalogoContrato.forEach(x => contratoMap.set(String(x.nivel), x));
-
-  const mandosMap = new Map();
-  catalogoMandos.forEach(x => mandosMap.set(String(x.nivel), x));
-
-  const quinBaseMap = new Map();
-  quinBase.forEach(x => quinBaseMap.set(String(x.nivel), x));
-
-  const quinConfianzaMap = new Map();
-  quinConfianza.forEach(x => quinConfianzaMap.set(String(x.nivel), x));
-
-  const quinMandosMap = new Map();
-  quinMandos.forEach(x => quinMandosMap.set(String(x.nivel), x));
-
-  const segVidaMap = new Map();
-  segVida.forEach(x => segVidaMap.set(String(x.nivel), x));
-
-  const licenciaMap = new Map();
-
-  licencias.forEach(x => {
-    licenciaMap.set(String(x.id_employee), true);
-  });
-
-  const gasadmiMap = new Map();
-
-  personalGasadmi.forEach(x => {
-    gasadmiMap.set(String(x.id_employee), x);
-  });
-
-  const estimuloMap = new Map();
-
-  personalEstimulo.forEach(x => {
-    estimuloMap.set(String(x.id_employee), x);
-  });
-
-  const sinAPIMap = new Map();
-
-  personalSinApi.forEach(x => {
-    sinAPIMap.set(String(x.id_employee), x);
-  });
-
-  const buscarISR = (sueldoGravable) => {
-    return isrTable.find(r =>
-      sueldoGravable >= Number(r.limite_inf) &&
-      sueldoGravable <= Number(r.limite_sup)
-    );
-  };
-
-  const buscarSubsidio = (sueldoGravable) => {
-    return subsidioISR.find(r =>
-      sueldoGravable >= Number(r.lim_inf) &&
-      sueldoGravable <= Number(r.lim_sup)
-    );
-  };
-
-  const obtenerQuinquenio = (mapa, nivel, numQuin) => {
-
-    if (!numQuin || numQuin <= 0)
-      return 0;
-
-    const fila = mapa.get(String(nivel));
-
-    if (!fila)
-      return 0;
-
-    return Number(fila[`quin_${numQuin}`]) || 0;
-  };
-
-  async function procesarNomina(employee) {
-    let percepciones = {};
-    let deducciones = {};
-
-    employee.CUBRIENDO_LICENCIA = licenciaMap.has(String(employee._id));
-
-    const nivel = String(employee.NIVEL);
-    const tipo = employee.TIPONOM;
-
-    switch (tipo) {
-
-      // ======================
-      // 🔸 BASE
-      // ======================
-      case "M51":
-      case "F51":
-
-        // ✅ CLONAR objeto para evitar mutación global
-        percepciones = { ...baseMap.get(nivel) };
-        if (!percepciones) break;
-
-        const dataGasadmi = gasadmiMap.get(String(employee._id));
-
-        if (dataGasadmi) {
-          percepciones.gasadmi = dataGasadmi.gasadmi;
-        }
-
-        if (employee.NUM_HIJOS && employee.NUM_HIJOS > 0) {
-          percepciones.guarderia = (Number(employee.NUM_HIJOS) * Number(percepciones.guarderia)).toFixed(2);
-        } else {
-          delete percepciones.guarderia;
-        }
-
-        // ✅ ELIMINAR cualquier quinquenio previo
-        Object.keys(percepciones).forEach(key => {
-          if (key.startsWith("QUINQUENIOS")) {
-            delete percepciones[key];
-          }
-        });
-
-        const sueldoBase = parseFloat(percepciones.sueldo_base);
-
-        let sueldoGravableB;
-
-        const quinquenioBase =
-          obtenerQuinquenio(
-            quinBaseMap,
-            employee.NIVEL,
-            employee.NUMQUIN
-          );
-
-        if (quinquenioBase) {
-          percepciones[`QUINQUENIOS: ${employee.NUMQUIN}`] =
-            quinquenioBase;
-        }
-
-        sueldoGravableB = (
-          parseFloat(percepciones.sueldo_base) +
-          parseFloat(percepciones.despensa) +
-          parseFloat(percepciones.act_cul_dep) +
-          parseFloat(percepciones.api_base) +
-          parseFloat(percepciones.psm) +
-          parseFloat(percepciones.gasadmi ? percepciones.gasadmi : 0) +
-          parseFloat(quinquenioBase) +
-          parseFloat(percepciones.guarderia ? percepciones.guarderia : 0)
-        ).toFixed(2);
-
-        const isrObjectB = buscarISR(Number(sueldoGravableB));
-
-        const isrBrutoB =
-          ((sueldoGravableB - parseFloat(isrObjectB.limite_inf)) *
-            parseFloat(isrObjectB.porcentajeliminf)) /
-          100 +
-          parseFloat(isrObjectB.cuota_fija);
-
-        const subsidioB = Number(buscarSubsidio(Number(sueldoGravableB))?.subsidio) || 0;
-
-        let isrFinal = isrBrutoB - subsidioB;
-        if (isrFinal < 0) isrFinal = 0;
-
-        const isrRedondeado = (Math.round(isrFinal * 10) / 10).toFixed(2);
-        deducciones.ISR = isrRedondeado;
-
-        if (!employee.CUBRIENDO_LICENCIA && employee.FECHA_NOMBRAMIENTO) {
-          const FONDO_PENSIONES_BASE = (sueldoBase * 0.09).toFixed(2);
-          deducciones.FONDO_PENSIONES = (Math.round(FONDO_PENSIONES_BASE * 10) / 10).toFixed(2);
-        }
-        if (!employee.CUBRIENDO_LICENCIA && employee.SINDICATO?.CUOTA_SINDICAL === true) {
-          const CUOTA_SINDICAL_BASE = (sueldoBase * 0.01).toFixed(2);
-          deducciones.CUOTA_SINDICAL = (Math.round(CUOTA_SINDICAL_BASE * 10) / 10).toFixed(2);
-        }
-
-        const IMSS_BASE = (sueldoBase * 0.041219).toFixed(2);
-        deducciones.IMSS = (Math.round(IMSS_BASE * 10) / 10).toFixed(2);
-
-        break;
-
-      // ======================
-      // 🔸 CONTRATO
-      // ======================
-      case "FCT":
-      case "CCT":
-      case "F53":
-      case "M53":
-
-        percepciones = { ...contratoMap.get(nivel) };
-        if (!percepciones) break;
-
-        const estimuloRealConfianza = estimuloMap.get(String(employee._id));
-
-        if (estimuloRealConfianza) {
-          percepciones.estimulo = estimuloRealConfianza.estimulo;
-        }
-
-        const sinAPICC = sinAPIMap.get(String(employee._id));
-
-        if (sinAPICC) {
-          delete percepciones.api_contrato;
-        }
-
-        // ✅ ELIMINAR cualquier quinquenio previo
-        Object.keys(percepciones).forEach(key => {
-          if (key.startsWith("QUINQUENIOS")) {
-            delete percepciones[key];
-          }
-        });
-
-        const quinquenioCC =
-          obtenerQuinquenio(
-            quinConfianzaMap,
-            employee.NIVEL,
-            employee.NUMQUIN
-          );
-
-        if (quinquenioCC) {
-          percepciones[`QUINQUENIOS: ${employee.NUMQUIN}`] =
-            quinquenioCC;
-        }
-
-        const sueldoGravableCC = (
-          parseFloat(percepciones.sueldo_base) +
-          parseFloat(percepciones.canasta_basica) +
-          parseFloat(percepciones.psm) +
-          parseFloat(percepciones.estimulo) +
-          parseFloat(percepciones.api_contrato || 0) +
-          parseFloat(quinquenioCC)
-        ).toFixed(2);
-
-        const isrObjectCC = buscarISR(Number(sueldoGravableCC));
-
-        const isrBrutoCC =
-          ((sueldoGravableCC - parseFloat(isrObjectCC.limite_inf)) *
-            parseFloat(isrObjectCC.porcentajeliminf)) /
-          100 +
-          parseFloat(isrObjectCC.cuota_fija);
-
-        const subsidioCC = Number(buscarSubsidio(Number(sueldoGravableCC))?.subsidio) || 0;
-
-        let isrFinalCC = isrBrutoCC - subsidioCC;
-        if (isrFinalCC < 0) isrFinalCC = 0;
-
-        deducciones.ISR = (Math.round(isrFinalCC * 10) / 10).toFixed(2);
-
-        if (employee.FECHA_NOMBRAMIENTO) {
-          const FONDO_PENSIONES_CC = (parseFloat(percepciones.sueldo_base) * 0.09).toFixed(2);
-          deducciones.FONDO_PENSIONES = (Math.round(FONDO_PENSIONES_CC * 10) / 10).toFixed(2);
-        }
-
-        const IMSS_CC = (parseFloat(percepciones.sueldo_base) * 0.041219).toFixed(2);
-        deducciones.IMSS = (Math.round(IMSS_CC * 10) / 10).toFixed(2);
-
-        break;
-
-      case "FCO":
-      case "511":
-
-        percepciones = { ...contratoMap.get(nivel) };
-        if (!percepciones) break;
-
-        const estimuloRealNombramiento =
-          estimuloMap.get(String(employee._id));
-
-        if (estimuloRealNombramiento) {
-          percepciones.estimulo = estimuloRealNombramiento.estimulo;
-        }
-
-        const sinAPICN = sinAPIMap.get(String(employee._id));
-
-        if (sinAPICN) {
-          delete percepciones.api_contrato;
-        }
-
-        // ✅ ELIMINAR cualquier quinquenio previo
-        Object.keys(percepciones).forEach(key => {
-          if (key.startsWith("QUINQUENIOS")) {
-            delete percepciones[key];
-          }
-        });
-
-        const quinquenioCN =
-          obtenerQuinquenio(
-            quinConfianzaMap,
-            employee.NIVEL,
-            employee.NUMQUIN
-          );
-
-        if (quinquenioCN) {
-          percepciones[`QUINQUENIOS: ${employee.NUMQUIN}`] =
-            quinquenioCN;
-        }
-
-        const sueldoGravableCN = (
-          parseFloat(percepciones.sueldo_base) +
-          parseFloat(percepciones.canasta_basica) +
-          parseFloat(percepciones.psm) +
-          parseFloat(percepciones.estimulo) +
-          parseFloat(percepciones.api_contrato || 0) +
-          parseFloat(quinquenioCN)
-        ).toFixed(2);
-
-        const isrObjectCN = buscarISR(Number(sueldoGravableCN));
-
-        const isrBrutoCN =
-          ((sueldoGravableCN - parseFloat(isrObjectCN.limite_inf)) *
-            parseFloat(isrObjectCN.porcentajeliminf)) /
-          100 +
-          parseFloat(isrObjectCN.cuota_fija);
-
-        const subsidioCN = Number(buscarSubsidio(Number(sueldoGravableCN))?.subsidio) || 0;
-
-        let isrFinalCN = isrBrutoCN - subsidioCN;
-        if (isrFinalCN < 0) isrFinalCN = 0;
-
-        deducciones.ISR = (Math.round(isrFinalCN * 10) / 10).toFixed(2);
-
-        if (employee.FECHA_NOMBRAMIENTO) {
-          const FONDO_PENSIONES_CN = (parseFloat(percepciones.sueldo_base) * 0.09).toFixed(2);
-          deducciones.FONDO_PENSIONES = (Math.round(FONDO_PENSIONES_CN * 10) / 10).toFixed(2);
-        }
-
-        if (employee.SINDICATO?.CUOTA_SINDICAL === true) {
-          const CUOTA_SINDICAL_CN = (parseFloat(percepciones.sueldo_base) * 0.01).toFixed(2);
-          deducciones.CUOTA_SINDICAL = (Math.round(CUOTA_SINDICAL_CN * 10) / 10).toFixed(2);
-        }
-
-        const IMSS_CN = (parseFloat(percepciones.sueldo_base) * 0.041219).toFixed(2);
-        deducciones.IMSS = (Math.round(IMSS_CN * 10) / 10).toFixed(2);
-
-        break;
-
-      // ======================
-      // 🔸 MANDOS MEDIOS
-      // ======================
-      case "FMM":
-      case "MMS":
-
-        percepciones = { ...mandosMap.get(nivel) };
-        if (!percepciones) break;
-
-        const sinAPIMM = sinAPIMap.get(String(employee._id));
-
-        if (sinAPIMM) {
-          delete percepciones.api_mms;
-        }
-
-        // ✅ ELIMINAR cualquier quinquenio previo
-        Object.keys(percepciones).forEach(key => {
-          if (key.startsWith("QUINQUENIOS")) {
-            delete percepciones[key];
-          }
-        });
-
-        const quinquenioMms =
-          obtenerQuinquenio(
-            quinMandosMap,
-            employee.NIVEL,
-            employee.NUMQUIN
-          );
-
-        if (quinquenioMms) {
-          percepciones[`QUINQUENIOS: ${employee.NUMQUIN}`] =
-            quinquenioMms;
-        }
-
-        const sueldoGravableMM = (
-          parseFloat(percepciones.sueldo_base) +
-          parseFloat(percepciones.psm) +
-          parseFloat(percepciones.comp_fija_garan) +
-          parseFloat(percepciones.api_mms || 0) +
-          parseFloat(quinquenioMms)
-        ).toFixed(2);
-
-        const isrObjectMM = buscarISR(Number(sueldoGravableMM));
-
-        const isrBrutoMM =
-          ((sueldoGravableMM - parseFloat(isrObjectMM.limite_inf)) *
-            parseFloat(isrObjectMM.porcentajeliminf)) /
-          100 +
-          parseFloat(isrObjectMM.cuota_fija);
-
-        const subsidioMM = Number(buscarSubsidio(Number(sueldoGravableMM))?.subsidio) || 0;
-
-        let isrFinalMM = isrBrutoMM - subsidioMM;
-        if (isrFinalMM < 0) isrFinalMM = 0;
-
-        deducciones.ISR = (Math.round(isrFinalMM * 10) / 10).toFixed(2);
-
-        const IMSS_MMS = (parseFloat(percepciones.sueldo_base) * 0.041219).toFixed(2);
-        deducciones.IMSS = (Math.round(IMSS_MMS * 10) / 10).toFixed(2);
-
-        const seguro = segVidaMap.get(String(employee.NIVEL));
-
-        const SEGURO_VIDA_MMS = Number(seguro?.seg_vida) || 0;
-
-        deducciones.SEGURO_VIDA = (Math.round(SEGURO_VIDA_MMS * 10) / 10).toFixed(2);
-
-        if (employee.FECHA_NOMBRAMIENTO) {
-          const FONDO_PENSIONES_MMS = (parseFloat(percepciones.sueldo_base) * 0.09).toFixed(2);
-          deducciones.FONDO_PENSIONES = (Math.round(FONDO_PENSIONES_MMS * 10) / 10).toFixed(2);
-        }
-
-        delete percepciones.isr_rdl;
-        delete percepciones.rdl;
-
-        break;
-
-      default:
-        throw new Error("Tipo de nómina no reconocido");
-    }
-
-    return { percepciones, deducciones };
-  }
-
   try {
     const { TIPO, MES } = req.body;
     const filtro = {
@@ -5303,194 +4865,34 @@ reportesPersonalController.getReportBirthday = async (req, res) => {
 
     const columnas = [
       // Identificación del empleado
-      { header: "NUMEMP", key: "NUMEMP" },
-      { header: "NUMPLA", key: "NUMPLA" },
       { header: "NOMBRE", key: "NOMBRE_COMPLETO" },
-
-      // Datos laborales
-      { header: "CLAVE", key: "CLAVE" },
-      { header: "AREA", key: "ADSCRIPCION" },
-      { header: "PROYECTO", key: "PROYECTO" },
-      { header: "TIPONOM", key: "TIPONOM" },
-      { header: "MOD_ANTE", key: "MOD_ANTE" },
-      { header: "CLAVECAT", key: "CLAVECAT" },
-      { header: "NOMCATE", key: "NOMCATE" },
-      { header: "NIVEL", key: "NIVEL" },
-      { header: "INGRESO", key: "FECHA_INGRESO" },
-      { header: "NOMBRAMIENTO", key: "FECHA_NOMBRAMIENTO" },
-      { header: "NUMQUIN", key: "NUMQUIN" },
-
-      { header: "SUELDO", key: "SUELDO" },
-      { header: "QUINENIO", key: "QUINQUENIO" },
-      { header: "PSM", key: "PSM" },
-      { header: "API BASE", key: "API_BASE" },
-      { header: "API CONFIANZA", key: "API_CONFIANZA" },
-      { header: "API MANDOS MEDIOS", key: "API_MANDOS_MEDIOS" },
-      { header: "DESPENSA", key: "DESPENSA" },
-      { header: "ACT_CUL_DEP", key: "ACT_CUL_DEP" },
-      { header: "GUARDERIA", key: "GUARDERIA" },
-      { header: "DIA_AJUSTE", key: "DIA_AJUSTE" },
-      { header: "CANASTA", key: "CANASTA" },
-      { header: "ESTIMULO", key: "ESTIMULO" },
-      { header: "GASADMI", key: "GASADMI" },
-      { header: "COMP_FIJA_GARAN", key: "COMP_FIJA_GARAN" },
-      { header: "PERCEPCIONES", key: "TOTAL_PERCEPCIONES" },
-      { header: "ISR", key: "ISR" },
-      { header: "FONDODEP", key: "FONDODEP" },
-      { header: "IMSS", key: "IMSS" },
-      { header: "CUOTASIN", key: "CUOTA_SINDICAL" },
-      { header: "SEGURO_VIDA", key: "SEGURO_VIDA" },
-      { header: "DEDUCCIONES", key: "TOTAL_DEDUCCIONES" },
-      { header: "NETO", key: "NETO" },
-
-      // Datos personales
-      { header: "CURP", key: "CURP" },
       { header: "RFC", key: "RFC" },
-      { header: "SEXO", key: "SEXO" },
-      { header: "FECHA_NAC", key: "FECHA_NAC" },
-      { header: "NACIONALIDAD", key: "NACIONALIDAD" },
-      { header: "EDOCIVIL", key: "ESTADO_CIVIL" },
-      { header: "CONYUGE", key: "CONYUGE" },
-
-      // Contacto
-      { header: "CELULAR", key: "TEL_PERSONAL" },
-      { header: "EMAIL", key: "EMAIL" },
-
-      // Domicilio
-      { header: "CP", key: "CP" },
-      { header: "DOMICILIO", key: "DOMICILIO" },
-      { header: "LUGARNAC", key: "LUGARNAC" },
-
-      // Datos médicos / emergencia
-      { header: "AFILIACION", key: "AFILIACI" },
-      { header: "SANGRE", key: "SANGRE" },
-      { header: "ALERGIA", key: "ALERGIA" },
-      { header: "AVISAR", key: "AVISAR" },
-      { header: "TELEFONO", key: "TEL_EMERGENCIA1" },
-      { header: "TELEFONO1", key: "TEL_EMERGENCIA2" },
-
-      // Familia
-      { header: "PADRE", key: "PADRE" },
-      { header: "MADRE", key: "MADRE" },
-
-      // Profesional
-      { header: "PROFESION", key: "PROFESION1" },
-      { header: "PROFESION2", key: "PROFESION2" },
-
-      // Datos bancarios
-      { header: "TIPOPAGO", key: "TIPOPAG" },
-      { header: "BANCO", key: "BANCO" },
-      { header: "CUENTA", key: "CUENTA" },
-      { header: "FOLIONORTE", key: "FOLNORTE" },
-
-      // Operativos
-      { header: "NUMTARJETA", key: "NUMTARJETA" },
-      { header: "TURNOMAT", key: "TURNOMAT" },
-      { header: "TURNOVES", key: "TURNOVES" },
-      { header: "AREAR_ESP", key: "AREA_RESP" },
-      { header: "COMISIONADO", key: "COMISIONADO" },
-      { header: "LUGAR_COMISIONADO", key: "LUGAR_COMI" },
-      { header: "DELEGACION", key: "DELEGACION" },
-      { header: "DELEGADO(S)", key: "DELEGADO" },
-      { header: "FECHA_AFILIACION", key: "FECHA_AFILIACION" },
-
-      // Históricos
-      { header: "OCUPANTE_ANTERIOR", key: "OCUPANTE_ANT" },
-      { header: "FECHA_BAJA", key: "FECHA_BAJA" },
-      { header: "MOTIVO", key: "MOTIVO" },
+      { header: "TIPONOM", key: "TIPONOM", style: { alignment: { vertical: "middle" } } },
+      { header: "AÑO", key: "YEAR", style: { alignment: { vertical: "middle" } } },
+      { header: "MES", key: "MONTH", style: { numFmt: "00", alignment: { vertical: "middle" } } },
+      { header: "DIA", key: "DAY", style: { numFmt: "00", alignment: { vertical: "middle" } } },
     ];
 
     worksheet.columns = columnas;
 
-    [
-      "SUELDO",
-      "QUINQUENIO",
-      "PSM",
-      "API_BASE",
-      "API_CONFIANZA",
-      "API_MANDOS_MEDIOS",
-      "DESPENSA",
-      "ACT_CUL_DEP",
-      "DIA_AJUSTE",
-      "CANASTA",
-      "ESTIMULO",
-      "GASADMI",
-      "GUARDERIA",
-      "COMP_FIJA_GARAN",
-      "TOTAL_PERCEPCIONES",
-      "ISR",
-      "FONDODEP",
-      "IMSS",
-      "CUOTA_SINDICAL",
-      "SEGURO_VIDA",
-      "TOTAL_DEDUCCIONES",
-      "NETO",
-    ].forEach((key) => {
-      worksheet.getColumn(key).numFmt = "#,##0.00";
-    });
+    const nombreMes = Object.keys(meses).find(
+      (nombre) => meses[nombre] === mesSolicitado
+    );
 
-    const plazas = await query("PLAZAS", {});
+    const areaReporte = TIPO === "PLANEACION"
+      ? "PLANEACIÓN"
+      : "TODAS LAS ÁREAS (EXCEPTO ICEO Y PLANEACIÓN)";
 
-    const mapaPlazas = new Map();
+    worksheet.insertRows(1, [
+      [`CUMPLEAÑOS ${nombreMes}`],
+      [`${areaReporte}`],
+    ]);
 
-    plazas.forEach((p) => {
-      mapaPlazas.set(p.NUMPLA, p);
-    });
-
-    const areaRespMapping = {
-      CTRAL: "CENTRAL",
-      AUD: "AUDITORÍA",
-      PLAN: "PLANEACIÓN",
-      CAST: "CATASTRO",
-    };
-
-    const motivoBajaMapping = {
-      "R-DEF": "RENUNCIA - DEFINITIVA",
-      "R-OCA": "RENUNCIA - POR OCUPAR OTRO CARGO",
-      "R-JUB": "RENUNCIA - POR JUBILACIÓN",
-      "R-PEN": "RENUNCIA - POR PENSIÓN",
-      "L-IBASE": "LICENCIA - INDEFINIDA A BASE",
-      "L-SS": "LICENCIA - SIN GOCE DE SUELDO",
-      "L-PRRO": "LICENCIA - PRÓRROGA",
-      "RR": "RECISIÓN O REVOCACIÓN",
-      "DEF": "DEFUNCIÓN"
-    };
+    worksheet.getRow(3).font = { bold: true };
+    const filas = [];
 
     // Agrega los datos
     for (const item of plantilla) {
-      const { percepciones, deducciones } = await procesarNomina(item);
-      const sumarPercepciones = (obj) => {
-        return Object.entries(obj || {}).reduce((acc, [key, val]) => {
-          if (['nivel', 'id'].includes(key)) return acc;
-          const num = Number(val);
-          return acc + (isNaN(num) ? 0 : num);
-        }, 0);
-      };
-
-      const sumarDeducciones = (obj) => {
-        return Object.values(obj || {}).reduce((acc, val) => {
-          const num = parseFloat(val);
-          return acc + (isNaN(num) ? 0 : num);
-        }, 0);
-      };
-
-      const totalPercepciones = sumarPercepciones(percepciones);
-      const totalDeducciones = sumarDeducciones(deducciones);
-      const percepcionNeta = totalPercepciones - totalDeducciones;
-
-      const delegado = delegaciones.find(d => d.delegacion === item.SINDICATO?.DELEGACION);
-
-      const plaza = mapaPlazas.get(item.NUMPLA) || {};
-      const ocupanteReciente = (plaza.previousOcuppants || []).slice(-1)[0] || {};
-      const dischargeDate = ocupanteReciente.FECHA_BAJA ? new Date(ocupanteReciente.FECHA_BAJA) : '';
-
-      const direccion = item.DIRECCION || {};
-      const estudios = item.ESTUDIOS || {};
-      const est1 = estudios.PRIMER_ESTUDIO || {};
-      const est2 = estudios.SEGUNDO_ESTUDIO || {};
-      const quinquenio = Object.entries(percepciones)
-        .find(([key]) => key.startsWith("QUINQUENIOS"))?.[1] || 0;
-
       const obtenerFechaNacimiento = (curp, rfc) => {
         const convertirFecha = (identificador, esCurp) => {
           const valor = String(identificador || "").trim().toUpperCase();
@@ -5540,73 +4942,27 @@ reportesPersonalController.getReportBirthday = async (req, res) => {
         return convertirFecha(curp, true) || convertirFecha(rfc, false);
       };
 
+      const fechaNacimiento = obtenerFechaNacimiento(item.CURP, item.RFC);
+
       const fila = {
         ...item,
-        FECHA_NAC: obtenerFechaNacimiento(item.CURP, item.RFC),
-
-        SUELDO: Number(percepciones.sueldo_base) || 0.00,
-        QUINQUENIO: Number(quinquenio) || 0.00,
-        PSM: Number(percepciones.psm) || 0.00,
-        API_BASE: Number(percepciones.api_base) || 0.00,
-        API_CONFIANZA: Number(percepciones.api_contrato) || 0.00,
-        API_MANDOS_MEDIOS: Number(percepciones.api_mms) || 0.00,
-        DESPENSA: Number(percepciones.despensa) || 0.00,
-        ACT_CUL_DEP: Number(percepciones.act_cul_dep) || 0.00,
-        DIA_AJUSTE: Number(percepciones.dia_ajuste) || 0.00,
-        CANASTA: Number(percepciones.canasta_basica) || 0.00,
-        ESTIMULO: Number(percepciones.estimulo) || 0.00,
-        GASADMI: Number(percepciones.gasadmi) || 0.00,
-        GUARDERIA: Number(percepciones.guarderia) || 0.00,
-        COMP_FIJA_GARAN: Number(percepciones.comp_fija_garan) || 0.00,
-        TOTAL_PERCEPCIONES: Number(totalPercepciones.toFixed(2)) || 0.00,
-
-        ISR: Number(deducciones.ISR) || 0.00,
-        FONDODEP: Number(deducciones.FONDO_PENSIONES) || 0.00,
-        IMSS: Number(deducciones.IMSS) || 0.00,
-        CUOTA_SINDICAL: Number(deducciones.CUOTA_SINDICAL) || 0.00,
-        SEGURO_VIDA: Number(deducciones.SEGURO_VIDA) || 0.00,
-        TOTAL_DEDUCCIONES: Number(totalDeducciones.toFixed(2)) || 0.00,
-        NETO: Number(percepcionNeta.toFixed(2)) || 0.00,
-
-        NOMBRE_COMPLETO: item.status === 1 ? `${item.APE_PAT || ""} ${item.APE_MAT || ""} ${item.NOMBRES || ""}`.trim()
-          : item.status === 3 ? 'PROPUESTA POR APLICAR' : 'VACANTE',
-
-        CLAVE: item.STATUS_EMPLEADO?.find(s => s.STATUS === "ASIG_LAB")?.CLAVE || item.CLAVE,
-        ADSCRIPCION: item.STATUS_EMPLEADO?.find(s => s.STATUS === "ASIG_LAB")?.LUGAR_COMISIONADO || item.ADSCRIPCION,
-        AREA_RESP: areaRespMapping[item.AREA_RESP] || item.AREA_RESP || "",
-        COMISIONADO: item.STATUS_EMPLEADO?.find(s => s.STATUS === "COM_SDCL" || s.STATUS === "COM_LAB") ? 'SI' : 'NO',
-        LUGAR_COMI: item.STATUS_EMPLEADO?.find(s => s.STATUS === "COM_SDCL" || s.STATUS === "COM_LAB")?.LUGAR_COMISIONADO || "",
-        DELEGACION: item.SINDICATO?.DELEGACION || "",
-        DELEGADO: delegado?.delegado || "",
-        FECHA_AFILIACION: item.SINDICATO?.FECHA_AFILIACION || "",
-
-        CP: direccion?.CP || item.CP || "",
-        DOMICILIO: direccion?.DOMICILIO
-          ? `${direccion.DOMICILIO} ${direccion.NUM_EXT || ""}${direccion.COLONIA ? `, ${direccion.COLONIA}` : ""
-          }${direccion.MUNICIPIO ? `, ${direccion.MUNICIPIO}` : ""}${direccion.ESTADO ? `, ${direccion.ESTADO}` : ""
-          }`
-          : item.DOMICILIO || "",
-
-        PROFESION1: est1?.NIVEL_ESTUDIO
-          ? `${est1.NIVEL_ESTUDIO} ${est1.PROFES || ""}${est1.CEDULA ? ` (CÉDULA: ${est1.CEDULA})` : ""
-          }`
-          : item.PROFES || "",
-
-        PROFESION2: est2?.NIVEL_ESTUDIO
-          ? `${est2.NIVEL_ESTUDIO} ${est2.PROFES || ""}${est2.CEDULA ? ` (CÉDULA: ${est2.CEDULA})` : ""
-          }`
-          : "",
-
-        OCUPANTE_ANT: ocupanteReciente.NOMBRE || "",
-        FECHA_BAJA: dischargeDate,
-        MOTIVO: motivoBajaMapping[ocupanteReciente.MOTIVO_BAJA] || ocupanteReciente.MOTIVO_BAJA || "",
+        FECHA_NAC: fechaNacimiento,
+        NOMBRE_COMPLETO: `${item.APE_PAT || ""} ${item.APE_MAT || ""} ${item.NOMBRES || ""}`.trim(),
+        YEAR: fechaNacimiento?.getUTCFullYear() ?? null,
+        MONTH: fechaNacimiento ? fechaNacimiento.getUTCMonth() + 1 : null,
+        DAY: fechaNacimiento?.getUTCDate() ?? null,
       };
 
-
-      worksheet.addRow(fila);
+      filas.push(fila);
     };
 
-    worksheet.getRow(1).font = { bold: true };
+    filas.sort((a, b) => (a.DAY ?? 32) - (b.DAY ?? 32));
+
+    for (const fila of filas) {
+      worksheet.addRow(fila);
+    }
+
+    worksheet.getRow(1).font = { bold: false, size: 18 };
 
     // Genera el archivo y responde para descarga
     const fileName = `PLANTILLA_CUMPLEAÑOS_${MES}.xlsx`;
@@ -5622,5 +4978,5 @@ reportesPersonalController.getReportBirthday = async (req, res) => {
     console.error("Error al generar el archivo Excel:", error.message);
     res.status(500).json({ message: "Error al generar el archivo Excel." });
   }
-};
+}
 module.exports = reportesPersonalController;
