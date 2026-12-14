@@ -2,6 +2,10 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v2.14.1 — 2026-12-14 · ARREGLO
+
+- Correción en el formato del reporte de cumpleaños, relacionado con el ticket #TEC-SIS-0042 — Isidro Noé Salvador Jiménez (`445c213`)
+
 ## v2.14.0 — 2026-12-14 · MENOR
 
 - Nueva función para generar el reporte en excel de cumpleaños de acuerdo si es para estructura con excepción de ICEO o para la subsecretaría de planeación conforme a los solicitado en el ticket #TEC-SIS-0042 — Isidro Noé Salvador Jiménez (`3a3b651`)
