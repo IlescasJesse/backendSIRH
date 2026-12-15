@@ -30,7 +30,8 @@ router.get("/getUserActionsIncidencias", verifyToken, requirePermission(
     'AEI-EE',
     'AEI-PEF',
     'AEI-PEP',
-    'AEI-VD'
+    'AEI-VD',
+    'AEI-RCUM'
   ]), incidenciasController.getUserActionsIncidencias);
 
 // Ruta para registrar a un nuevo empleado que viene comisionado

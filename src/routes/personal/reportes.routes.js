@@ -29,7 +29,7 @@ router.post("/getDataPersonalizada", verifyToken, requirePermission(['PSL-RP']),
 router.get("/getPlantillaXLSX/:status", verifyToken, requirePermission(['PSL-RP']), reportesPersonalController.getPlantillaXLSX);
 
 // Ruta para generar y descargar el reporte de cumpleaños de los empleados en excel
-router.post("/getReportBirthday", verifyToken, requirePermission(['PSL-RP']), reportesPersonalController.getReportBirthday);
+router.post("/getReportBirthday", verifyToken, requirePermission(['PSL-RP', 'AEI-RCUM']), reportesPersonalController.getReportBirthday);
 
 // Ruta para generar y descargar el reporte de área actualmente
 router.post("/getPlantillaReportArea", verifyToken, requirePermission(['PSL-RP']), reportesPersonalController.getPlantillaReportArea);

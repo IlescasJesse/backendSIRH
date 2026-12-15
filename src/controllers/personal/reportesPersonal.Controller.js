@@ -1,9 +1,12 @@
 const { query, insertOne } = require("../../config/mongo");
-const path = require("path");
 const { querysql } = require("../../config/mysql");
-const moment = require("moment");
 const { ObjectId } = require("mongodb");
+const moment = require("moment");
 const ExcelJS = require("exceljs");
+const path = require("path");
+const fs = require("fs");
+const PizZip = require("pizzip");
+const Docxtemplater = require("docxtemplater");
 const reportesPersonalController = {};
 
 reportesPersonalController.getReportLicenses = async (req, res) => {
@@ -4761,6 +4764,14 @@ reportesPersonalController.getReportBirthday = async (req, res) => {
         adscripcionesCatastro.map(({ clave }) => String(clave))
       );
 
+      const clavesCentrosExcluidos = new Set(
+        [
+          915, 904, 942, 980, 948, 968, 982, 931, 990, 964, 946, 954,
+          902, 979, 972, 974, 938, 920, 934, 922, 916, 976, 960, 924,
+          952, 940, 978, 912, 930, 936, 910, 932, 926, 986, 908,
+        ].map(String)
+      );
+
       plantilla = plantilla.filter((empleado) => {
         const adscripcionBaseEsCatastro = clavesCatastro.has(
           String(empleado.CLAVE)
@@ -4772,7 +4783,17 @@ reportesPersonalController.getReportBirthday = async (req, res) => {
             clavesCatastro.has(String(status.CLAVE))
         );
 
-        return !adscripcionBaseEsCatastro && !asignacionEsCatastro;
+        const adscripcionBaseEsCentro = clavesCentrosExcluidos.has(
+          String(empleado.CLAVE)
+        );
+
+        const asignacionEsCentro = (empleado.STATUS_EMPLEADO || []).some(
+          (status) =>
+            status.STATUS === "ASIG_LAB" &&
+            clavesCentrosExcluidos.has(String(status.CLAVE))
+        );
+
+        return !adscripcionBaseEsCatastro && !asignacionEsCatastro && !adscripcionBaseEsCentro && !asignacionEsCentro;
       });
     } else if (TIPO === "PLANEACION") {
       const adscripcionesPlaneacion = await querysql(
@@ -4810,20 +4831,6 @@ reportesPersonalController.getReportBirthday = async (req, res) => {
       });
     }
 
-    const obtenerMesNacimiento = (curp, rfc) => {
-      for (const identificador of [curp, rfc]) {
-        const valor = String(identificador || "").trim().toUpperCase();
-        const fecha = valor.slice(4, 10); // YYMMDD
-
-        if (!/^\d{6}$/.test(fecha)) continue;
-
-        const mes = Number(fecha.slice(2, 4));
-        if (mes >= 1 && mes <= 12) return mes;
-      }
-
-      return null;
-    };
-
     const meses = {
       ENERO: 1,
       FEBRERO: 2,
@@ -4848,6 +4855,20 @@ reportesPersonalController.getReportBirthday = async (req, res) => {
       return res.status(400).json({ message: "MES debe ser un número del 1 al 12." });
     }
 
+    const obtenerMesNacimiento = (curp, rfc) => {
+      for (const identificador of [curp, rfc]) {
+        const valor = String(identificador || "").trim().toUpperCase();
+        const fecha = valor.slice(4, 10);
+
+        if (!/^\d{6}$/.test(fecha)) continue;
+
+        const mes = Number(fecha.slice(2, 4));
+        if (mes >= 1 && mes <= 12) return mes;
+      }
+
+      return null;
+    };
+
     plantilla = plantilla.filter(
       (empleado) =>
         obtenerMesNacimiento(empleado.CURP, empleado.RFC) === mesSolicitado
@@ -4857,126 +4878,121 @@ reportesPersonalController.getReportBirthday = async (req, res) => {
       return res.status(404).json({ message: "No hay registros de plantilla." });
     }
 
-    // Crea el libro y la hoja
-    const ExcelJS = require("exceljs");
-    const moment = require("moment");
-    const workbook = new ExcelJS.Workbook();
-    const worksheet = workbook.addWorksheet("PLANTILLA");
+    const convertirFechaNacimiento = (identificador, esCurp) => {
+      const valor = String(identificador || "").trim().toUpperCase();
+      const fecha = valor.slice(4, 10);
 
-    const columnas = [
-      // Identificación del empleado
-      { header: "NOMBRE", key: "NOMBRE_COMPLETO" },
-      { header: "RFC", key: "RFC" },
-      { header: "TIPONOM", key: "TIPONOM", style: { alignment: { vertical: "middle" } } },
-      { header: "AÑO", key: "YEAR", style: { alignment: { vertical: "middle" } } },
-      { header: "MES", key: "MONTH", style: { numFmt: "00", alignment: { vertical: "middle" } } },
-      { header: "DIA", key: "DAY", style: { numFmt: "00", alignment: { vertical: "middle" } } },
-    ];
+      if (!/^\d{6}$/.test(fecha)) return null;
 
-    worksheet.columns = columnas;
+      const anioCorto = Number(fecha.slice(0, 2));
+      const mes = Number(fecha.slice(2, 4));
+      const dia = Number(fecha.slice(4, 6));
+
+      if (mes < 1 || mes > 12 || dia < 1 || dia > 31) return null;
+
+      let anio;
+
+      if (esCurp) {
+        if (valor.length !== 18) return null;
+
+        const indicadorSiglo = valor[16];
+
+        if (/^\d$/.test(indicadorSiglo)) {
+          anio = 1900 + anioCorto;
+        } else if (/^[A-Z]$/.test(indicadorSiglo)) {
+          anio = 2000 + anioCorto;
+        } else {
+          return null;
+        }
+      } else {
+        const anioActualCorto = new Date().getFullYear() % 100;
+        anio =
+          anioCorto <= anioActualCorto
+            ? 2000 + anioCorto
+            : 1900 + anioCorto;
+      }
+
+      const fechaNacimiento = new Date(Date.UTC(anio, mes - 1, dia));
+
+      if (
+        fechaNacimiento.getUTCFullYear() !== anio ||
+        fechaNacimiento.getUTCMonth() !== mes - 1 ||
+        fechaNacimiento.getUTCDate() !== dia
+      ) {
+        return null;
+      }
+      return fechaNacimiento;
+    };
 
     const nombreMes = Object.keys(meses).find(
       (nombre) => meses[nombre] === mesSolicitado
     );
 
-    const areaReporte = TIPO === "PLANEACION"
-      ? "PLANEACIÓN"
-      : "TODAS LAS ÁREAS (EXCEPTO ICEO Y PLANEACIÓN)";
+    const areaReporte =
+      TIPO === "PLANEACION"
+        ? "PLANEACIÓN"
+        : "TODAS LAS ÁREAS (EXCEPTO ICEO Y PLANEACIÓN)";
 
-    worksheet.insertRows(1, [
-      [`CUMPLEAÑOS ${nombreMes}`],
-      [`${areaReporte}`],
-    ]);
 
-    worksheet.getRow(3).font = { bold: true };
-    const filas = [];
+    const empleados = plantilla
+      .map((item) => {
+        const fechaNacimiento =
+          convertirFechaNacimiento(item.CURP, true) ||
+          convertirFechaNacimiento(item.RFC, false);
 
-    // Agrega los datos
-    for (const item of plantilla) {
-      const obtenerFechaNacimiento = (curp, rfc) => {
-        const convertirFecha = (identificador, esCurp) => {
-          const valor = String(identificador || "").trim().toUpperCase();
-          const fecha = valor.slice(4, 10); // YYMMDD
-
-          if (!/^\d{6}$/.test(fecha)) return null;
-
-          const anioCorto = Number(fecha.slice(0, 2));
-          const mes = Number(fecha.slice(2, 4));
-          const dia = Number(fecha.slice(4, 6));
-          let anio;
-
-          if (mes < 1 || mes > 12 || dia < 1 || dia > 31) return null;
-
-          if (esCurp) {
-            if (valor.length !== 18) return null;
-
-            const indicadorSiglo = valor[16];
-            if (/^\d$/.test(indicadorSiglo)) {
-              anio = 1900 + anioCorto;
-            } else if (/^[A-Z]$/.test(indicadorSiglo)) {
-              anio = 2000 + anioCorto;
-            } else {
-              return null;
-            }
-          } else {
-            const anioActualCorto = new Date().getFullYear() % 100;
-            anio = anioCorto <= anioActualCorto
-              ? 2000 + anioCorto
-              : 1900 + anioCorto;
-          }
-
-          const fechaNacimiento = new Date(Date.UTC(anio, mes - 1, dia));
-
-          // Rechaza fechas inexistentes, como el 30 de febrero.
-          if (
-            fechaNacimiento.getUTCFullYear() !== anio ||
-            fechaNacimiento.getUTCMonth() !== mes - 1 ||
-            fechaNacimiento.getUTCDate() !== dia
-          ) {
-            return null;
-          }
-
-          return fechaNacimiento;
+        return {
+          NOMBRE: `${item.APE_PAT || ""} ${item.APE_MAT || ""} ${item.NOMBRES || ""
+            }`.trim(),
+          RFC: item.RFC || "",
+          DIA: fechaNacimiento
+            ? String(fechaNacimiento.getUTCDate()).padStart(2, "0")
+            : "",
+          NUMT: item.NUMTARJETA || "",
+          diaOrden: fechaNacimiento
+            ? fechaNacimiento.getUTCDate()
+            : 32,
         };
+      })
+      .sort((a, b) => a.diaOrden - b.diaOrden)
+      .map(({ diaOrden, ...empleado }) => empleado);
 
-        return convertirFecha(curp, true) || convertirFecha(rfc, false);
-      };
+    const templatePath = path.resolve(
+      __dirname,
+      "../../templates/templateReportBirthday.docx"
+    );
 
-      const fechaNacimiento = obtenerFechaNacimiento(item.CURP, item.RFC);
+    const content = fs.readFileSync(templatePath, "binary");
+    const zip = new PizZip(content);
+    const doc = new Docxtemplater(zip, {
+      paragraphLoop: true,
+      linebreaks: true,
+    });
 
-      const fila = {
-        ...item,
-        FECHA_NAC: fechaNacimiento,
-        NOMBRE_COMPLETO: `${item.APE_PAT || ""} ${item.APE_MAT || ""} ${item.NOMBRES || ""}`.trim(),
-        YEAR: fechaNacimiento?.getUTCFullYear() ?? null,
-        MONTH: fechaNacimiento ? fechaNacimiento.getUTCMonth() + 1 : null,
-        DAY: fechaNacimiento?.getUTCDate() ?? null,
-      };
+    doc.render({
+      MES: nombreMes,
+      AREA: areaReporte,
+      empleados,
+    });
 
-      filas.push(fila);
-    };
+    const buffer = doc.getZip().generate({ type: "nodebuffer" });
+    const fileName = `CUMPLEANOS_${nombreMes}.docx`;
 
-    filas.sort((a, b) => (a.DAY ?? 32) - (b.DAY ?? 32));
-
-    for (const fila of filas) {
-      worksheet.addRow(fila);
-    }
-
-    worksheet.getRow(1).font = { bold: false, size: 18 };
-
-    // Genera el archivo y responde para descarga
-    const fileName = `PLANTILLA_CUMPLEAÑOS_${MES}.xlsx`;
     res.setHeader(
       "Content-Type",
-      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     );
-    res.setHeader("Content-Disposition", `attachment; filename=${fileName}`);
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="${fileName}"`
+    );
 
-    await workbook.xlsx.write(res);
-    res.end();
+    return res.status(200).send(buffer);
   } catch (error) {
-    console.error("Error al generar el archivo Excel:", error.message);
-    res.status(500).json({ message: "Error al generar el archivo Excel." });
+    console.error("Error al generar el documento Word:", error);
+    return res.status(500).json({
+      message: "Error al generar el documento Word.",
+    });
   }
-}
+};
+
 module.exports = reportesPersonalController;
