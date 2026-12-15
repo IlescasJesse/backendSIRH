@@ -2,6 +2,10 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v2.14.2 — 2026-12-15 · ARREGLO
+
+- Correción a la función de generación del reporte de cumpleaños, para que el reporte ahora se genere en archivo word y ya no en archivo excel — Isidro Noé Salvador Jiménez (`b7dd34a`)
+
 ## v2.14.1 — 2026-12-14 · ARREGLO
 
 - Correción en el formato del reporte de cumpleaños, relacionado con el ticket #TEC-SIS-0042 — Isidro Noé Salvador Jiménez (`445c213`)
