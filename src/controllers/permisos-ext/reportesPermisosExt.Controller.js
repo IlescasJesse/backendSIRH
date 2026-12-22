@@ -72,6 +72,10 @@ reportesPermisosExtController.printReport = async (req, res) => {
         .filter((p) => p.TIPO === "FAFA")
         .reduce((sum, p) => sum + (Number(p.NUM_DIAS) || 0), 0);
 
+    const totalDaysLGSE = permisosExt
+        .filter((p) => p.TIPO === "LGSE")
+        .reduce((sum, p) => sum + (Number(p.NUM_DIAS) || 0), 0);
+
     const emp = employee[0];
 
     const tipoMapping = {
@@ -80,6 +84,7 @@ reportesPermisosExtController.printReport = async (req, res) => {
         CUMA: "CUIDADOS MATERNOS",
         PATE: "PATERNIDAD",
         FAFA: "FALLECIMIENTO DE UN FAMILIAR",
+        LGSE: "LICENCIA CON GOCE DE SUELDO POR ENFERMEDAD",
     };
 
     const tipoNomMapping = {
@@ -138,12 +143,14 @@ reportesPermisosExtController.printReport = async (req, res) => {
         D_M: totalDaysCUMA,
         D_P: totalDaysPATE,
         D_FF: totalDaysFAFA,
+        D_LG: totalDaysLGSE,
         D_TOTAL:
             totalDaysLENP +
             totalDaysCUFA +
             totalDaysCUMA +
             totalDaysPATE +
-            totalDaysFAFA,
+            totalDaysFAFA +
+            totalDaysLGSE,
     };
 
     const userAction = {
@@ -234,6 +241,7 @@ reportesPermisosExtController.printReportType = async (req, res) => {
         CUMA: "CUIDADOS MATERNOS",
         PATE: "PATERNIDAD",
         FAFA: "FALLECIMIENTO DE UN FAMILIAR",
+        LGSE: "LICENCIA CON GOCE DE SUELDO POR ENFERMEDAD",
     };
 
     const permisosData = await Promise.all(
@@ -385,12 +393,18 @@ reportesPermisosExtController.printReportQuincena = async (req, res) => {
         .filter((p) => p.TIPO === "FAFA")
         .reduce((sum, p) => sum + (Number(p.NUM_DIAS) || 0), 0);
 
+    const totalDaysLGSE = permisosExt
+        .filter((p) => p.TIPO === "LGSE")
+        .reduce((sum, p) => sum + (Number(p.NUM_DIAS) || 0), 0);
+
+
     const tipoMapping = {
         LENP: "LICENCIA POR ENFERMEDAD NO PROFESIONAL",
         CUFA: "CUIDADOS DE UN FAMILIAR",
         CUMA: "CUIDADOS MATERNOS",
         PATE: "PATERNIDAD",
         FAFA: "FALLECIMIENTO DE UN FAMILIAR",
+        LGSE: "LICENCIA CON GOCE DE SUELDO POR ENFERMEDAD",
     };
 
     const permisosData = await Promise.all(
@@ -432,7 +446,8 @@ reportesPermisosExtController.printReportQuincena = async (req, res) => {
         DIAS_CUMA: totalDaysCUMA,
         DIAS_PATE: totalDaysPATE,
         DIAS_FAFA: totalDaysFAFA,
-        TOTAL: totalDaysLENP + totalDaysCUFA + totalDaysCUMA + totalDaysPATE + totalDaysFAFA,
+        DIAS_LGSE: totalDaysLGSE,
+        TOTAL: totalDaysLENP + totalDaysCUFA + totalDaysCUMA + totalDaysPATE + totalDaysFAFA + totalDaysLGSE,
         H: permisosData,
     };
 
@@ -506,6 +521,8 @@ reportesPermisosExtController.printReportQuincenaAndType = async (req, res) => {
         typeText = 'PATERNIDAD';
     } else if (tipo === 'FAFA') {
         typeText = 'FALLECIMIENTO DE UN FAMILIAR';
+    } else if (tipo === 'LGSE') {
+        typeText = 'LICENCIA CON GOCE DE SUELDO POR ENFERMEDAD';
     }
 
     const month = Math.ceil(q / 2);
@@ -549,6 +566,7 @@ reportesPermisosExtController.printReportQuincenaAndType = async (req, res) => {
         CUMA: "CUIDADOS MATERNOS",
         PATE: "PATERNIDAD",
         FAFA: "FALLECIMIENTO DE UN FAMILIAR",
+        LGSE: "LICENCIA CON GOCE DE SUELDO POR ENFERMEDAD"
     };
 
     const permisosData = await Promise.all(
