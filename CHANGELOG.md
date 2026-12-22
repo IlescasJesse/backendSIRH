@@ -2,6 +2,10 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v2.15.0 — 2026-12-22 · MENOR
+
+- Nuevo tipo de permiso extraordinario para la generación de reportes, conforme al ticket #TEC-SIS-0053 — Isidro Noé Salvador Jiménez (`ea9b8fd`)
+
 ## v2.14.2 — 2026-12-15 · ARREGLO
 
 - Correción a la función de generación del reporte de cumpleaños, para que el reporte ahora se genere en archivo word y ya no en archivo excel — Isidro Noé Salvador Jiménez (`b7dd34a`)
