@@ -42,6 +42,25 @@ router.post("/getMpios", verifyToken, requirePermission(
         'GF-IP'
     ]), addEmployeeController.getMpio);
 
+// Igual que /getMpios pero validando contra el catálogo del SAT (dirección fiscal)
+router.post("/getMpiosFiscal", verifyToken, requirePermission(
+    [
+        'PSL-PE',
+        'PSL-AE',
+        'PSL-BE',
+        'PSL-RE',
+        'PSL-IP',
+        'PSL-VE',
+        'PSL-EI',
+        'PSL-CA',
+        'PSL-CPE',
+        'PSL-REC',
+        'PSL-AS',
+        'PSL-EE',
+        'GF-RG',
+        'GF-IP'
+    ]), addEmployeeController.getMpioFiscal);
+
 // Ruta para guardar una colonia que no exista en la BD
 router.post("/saveColonia", verifyToken, requirePermission(
     [

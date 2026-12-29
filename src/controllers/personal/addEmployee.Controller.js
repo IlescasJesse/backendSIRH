@@ -7,6 +7,7 @@ const path = require("path");
 const { PDFDocument, StandardFonts } = require("pdf-lib");
 const { createNotification } = require("../../services/notification.service");
 const { permission } = require("process");
+const { TABLA_CP_SEPOMEX, TABLA_CP_SAT } = require("../../config/catalogosCP");
 const PizZip = require("pizzip");
 const Docxtemplater = require("docxtemplater");
 
@@ -44,7 +45,7 @@ employeeController.getMpio = async (req, res) => {
   }
   try {
     const mpios = await querysql(
-      "SELECT d_codigo, d_asenta, d_tipo_asenta, D_mnpio, d_estado, d_ciudad FROM cp_2025 WHERE d_codigo = ?",
+      `SELECT d_codigo, d_asenta, d_tipo_asenta, D_mnpio, d_estado, d_ciudad FROM ${TABLA_CP_SEPOMEX} WHERE d_codigo = ?`,
       [zipCode],
     );
     const formattedMpios = mpios.map((mpio) => {
@@ -72,6 +73,64 @@ employeeController.getMpio = async (req, res) => {
   }
 };
 
+// Dirección FISCAL: valida el CP contra el catálogo del SAT (tabla sat_cp,
+// cargada con scripts/sat/cargar_sat_cp.js). Estado/municipio salen del SAT;
+// las colonias (el SAT casi no las trae) se toman de cp_2025 con el mismo CP.
+// Si el SAT deja el municipio vacío para ese CP, se usa el de cp_2025 (si existe).
+employeeController.getMpioFiscal = async (req, res) => {
+  const { zipCode } = req.body;
+  if (!zipCode) {
+    return res.status(400).json({ message: "zipCode is required" });
+  }
+  try {
+    const sat = await querysql(
+      `SELECT c_cp, estado, municipio FROM ${TABLA_CP_SAT} WHERE c_cp = ?`,
+      [String(zipCode).trim()],
+    );
+    if (!sat.length) return res.status(200).json([]);
+
+    const colonias = await querysql(
+      `SELECT d_asenta, d_tipo_asenta, D_mnpio, d_ciudad FROM ${TABLA_CP_SEPOMEX} WHERE d_codigo = ?`,
+      [String(zipCode).trim()],
+    );
+    const estado = (sat[0].estado || '').toUpperCase();
+    let municipio = (sat[0].municipio || '');
+    const sinMunicipioSat = !municipio;
+    if (sinMunicipioSat && colonias.length) municipio = colonias[0].D_mnpio || '';
+    municipio = municipio.toUpperCase();
+
+    if (!colonias.length) {
+      return res.status(200).json([{
+        municipio,
+        estado,
+        asentamiento: '',
+        ciudad: '',
+        complete: `${municipio}, ${estado}`.replace(/^, /, ''),
+        fuente: 'SAT',
+        sinColonias: true,
+        ...(municipio ? {} : { sinMunicipio: true }),
+      }]);
+    }
+    const formatted = colonias.map((c) => {
+      const tipo = c.d_tipo_asenta || '';
+      const asentamiento = c.d_asenta || '';
+      const ciudad = c.d_ciudad || '';
+      return {
+        municipio,
+        estado,
+        asentamiento: `${tipo.toUpperCase()} ${asentamiento.toUpperCase()}`.trim(),
+        ciudad: ciudad.toUpperCase(),
+        complete: `${tipo} ${asentamiento}, ${municipio}, ${estado}`,
+        fuente: 'SAT',
+      };
+    });
+    res.status(200).json(formatted);
+  } catch (error) {
+    console.error("Error ejecutando la consulta SQL (getMpioFiscal):", error);
+    res.status(500).json({ message: "Error executing SQL query", error });
+  }
+};
+
 employeeController.saveColonia = async (req, res) => {
   const { codigo_postal, asentamiento, municipio, estado, ciudad } = req.body;
 
@@ -82,7 +141,7 @@ employeeController.saveColonia = async (req, res) => {
 
     // validar si ya existe
     const existe = await querysql(
-      `SELECT * FROM cp_2025 WHERE d_codigo = ? AND CONCAT(d_tipo_asenta,' ',d_asenta) = ?`,
+      `SELECT * FROM ${TABLA_CP_SEPOMEX} WHERE d_codigo = ? AND CONCAT(d_tipo_asenta,' ',d_asenta) = ?`,
       [codigo_postal, asentamiento]
     );
 
@@ -91,7 +150,7 @@ employeeController.saveColonia = async (req, res) => {
     }
 
     await querysql(
-      `INSERT INTO cp_2025 (d_codigo, d_asenta, D_mnpio, d_estado, d_ciudad)
+      `INSERT INTO ${TABLA_CP_SEPOMEX} (d_codigo, d_asenta, D_mnpio, d_estado, d_ciudad)
        VALUES (?, ?, ?, ?, ?)`,
       [codigo_postal, asentamiento, municipio, estado, ciudad]
     );

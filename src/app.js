@@ -129,6 +129,7 @@ io.on("connection", (socket) => {
 // Avisos del sistema y mantenimiento (se controlan desde el monitor)
 app.use(mantenimientoMiddleware);
 app.use("/api/sistema", require("./routes/sistema/sistema.routes"));
+app.use("/api/catalogos-cp", require("./routes/sistema/catalogosCP.routes"));
 
 // rutas para personal
 // Versión del back (pública, para mostrarla en el login)
