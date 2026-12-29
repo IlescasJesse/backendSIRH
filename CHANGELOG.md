@@ -2,6 +2,10 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v2.16.0 — 2026-12-29 · MENOR
+
+- Validar CP fiscal contra catálogo SAT y actualizar catálogos de CP desde administración — Jesse Ilescas (`51b69da`)
+
 ## v2.15.0 — 2026-12-22 · MENOR
 
 - Nuevo tipo de permiso extraordinario para la generación de reportes, conforme al ticket #TEC-SIS-0053 — Isidro Noé Salvador Jiménez (`ea9b8fd`)
