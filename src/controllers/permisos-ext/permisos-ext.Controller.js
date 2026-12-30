@@ -7,6 +7,7 @@ const {
 const { ObjectId } = require("mongodb");
 const moment = require("moment");
 const { querysql } = require("../../config/mysql");
+const { anioDeQuincena, rangoQuincena } = require("../../libs/ejercicio");
 
 
 const permisosExtController = {};
@@ -223,9 +224,7 @@ permisosExtController.getEmployeeWithExtPermits = async (req, res) => {
   const currentDateTime = new Date().toLocaleString("en-US", {
     timeZone: "America/Mexico_City",
   });
-  const currentYear = moment().year();
-  const year = moment().year();
-  const yearFilter = [currentYear, `${currentYear}`];
+  const anioPedido = req.query?.anio || req.body?.anio || req.body?.ANIO;
 
   if (!type || !quincena) {
     return res.status(400).json({ message: "Los parámetros 'type' y 'quincena' son requeridos." });
@@ -233,12 +232,7 @@ permisosExtController.getEmployeeWithExtPermits = async (req, res) => {
 
   try {
 
-    const filter = {
-      $or: [
-        { AÑO: { $in: yearFilter } },
-        { ANO: { $in: yearFilter } },
-      ],
-    };
+    const filter = {};
 
     if (type && type.toUpperCase() !== "ALL") {
       filter.TIPO = type;
@@ -251,18 +245,14 @@ permisosExtController.getEmployeeWithExtPermits = async (req, res) => {
         return res.status(400).json({ message: "Quincena inválida" });
       }
 
-      const month = Math.ceil(q / 2);
-      const isSecond = q % 2 === 0;
-      const startDay = isSecond ? 16 : 1;
-      const endDay = isSecond ? moment({ year, month: month - 1 }).endOf("month").date() : 15;
-
-      const desdeQuincena = moment({ year, month: month - 1, day: startDay }).format("YYYY-MM-DD");
-      const hastaQuincena = moment({ year, month: month - 1, day: endDay }).format("YYYY-MM-DD");
-
-      filter.$and = [
-        { DESDE: { $lte: hastaQuincena } },
-        { HASTA: { $gte: desdeQuincena } },
-      ];
+      // Traslape de fechas: un permiso de dos años sale en ambos
+      const { desde, hasta } = rangoQuincena(q, anioDeQuincena(q, anioPedido));
+      filter.DESDE = { $lte: hasta };
+      filter.HASTA = { $gte: desde };
+    } else {
+      const anio = anioDeQuincena(undefined, anioPedido);
+      filter.DESDE = { $lte: `${anio}-12-31` };
+      filter.HASTA = { $gte: `${anio}-01-01` };
     }
 
 

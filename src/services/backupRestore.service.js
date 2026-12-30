@@ -15,7 +15,8 @@ const EXCLUDED_MYSQL_TABLES = ["cp_2025"];
 // ambiente (local vs server Ubuntu). Si no está definida, cae a una carpeta
 // por defecto en la raíz del proyecto (solo como último recurso).
 const BACKUP_DIR = process.env.BACKUP_DIR || path.join(__dirname, "..", "..", "backups", "db");
-const SOURCE_DB = "SIRH2026";
+// El archivo de cada fecha lleva el nombre de su base: mongo_SIRH<año>.archive
+const ARCHIVE_REGEX = /^mongo_(SIRH\d{4})\.archive$/;
 // Bases temporales derivadas del .env: en producción quedan SIRH2026_BK / sirh_bk
 // y en test SIRH2026_test_BK / sirh_test_bk, para que no se pisen entre sí.
 const TEMP_DB = `${process.env.DB || "SIRH2026"}_BK`;
@@ -152,13 +153,20 @@ async function listBackupDates() {
 
 async function archivePathForDate(fecha) {
   assertFechaValida(fecha);
-  const archivePath = path.join(BACKUP_DIR, fecha, "mongo_SIRH2026.archive");
+  const dir = path.join(BACKUP_DIR, fecha);
+  let archivos = [];
   try {
-    await fs.access(archivePath);
+    archivos = (await fs.readdir(dir)).filter((f) => ARCHIVE_REGEX.test(f)).sort();
   } catch {
+    // Sin carpeta: cae en el error de abajo
+  }
+  // Primero el de la base configurada; si no está, el de año mayor
+  const propio = `mongo_${process.env.DB}.archive`;
+  const elegido = archivos.includes(propio) ? propio : archivos[archivos.length - 1];
+  if (!elegido) {
     throw new Error(`No existe backup de Mongo para la fecha ${fecha}`);
   }
-  return archivePath;
+  return path.join(dir, elegido);
 }
 
 async function dumpPathForDate(fecha) {
@@ -177,6 +185,7 @@ async function dumpPathForDate(fecha) {
 // antes de cada colección para que el caller le avise al frontend.
 async function restoreMongoCollections(fecha, colecciones = COLECCIONES_REPORTE_PLANTILLA, onProgress) {
   const archivePath = await archivePathForDate(fecha);
+  const sourceDb = path.basename(archivePath).match(ARCHIVE_REGEX)[1];
 
   for (const coleccion of colecciones) {
     onProgress?.(`Restaurando ${coleccion} (Mongo) del backup ${fecha}...`);
@@ -184,8 +193,8 @@ async function restoreMongoCollections(fecha, colecciones = COLECCIONES_REPORTE_
       `--archive=${archivePath}`,
       "--gzip",
       "--drop",
-      `--nsInclude=${SOURCE_DB}.${coleccion}`,
-      `--nsFrom=${SOURCE_DB}.${coleccion}`,
+      `--nsInclude=${sourceDb}.${coleccion}`,
+      `--nsFrom=${sourceDb}.${coleccion}`,
       `--nsTo=${TEMP_DB}.${coleccion}`,
     ]);
   }

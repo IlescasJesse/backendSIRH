@@ -1,6 +1,8 @@
 const { querysql } = require("../../config/mysql");
 const { query } = require("../../config/mongo");
 const { ObjectId } = require("mongodb");
+const moment = require("moment");
+const { anioDeQuincena, anioDeFecha, filtroAnio } = require("../../libs/ejercicio");
 const fs = require("fs");
 const path = require("path");
 const PDFDocument = require("pdfkit");
@@ -23,9 +25,12 @@ reportesIncidenciasController.printEconomicDays = async (req, res) => {
   const quin = req.query.QUIN || req.params.QUIN || req.body.QUIN;
   const areaResp = req.query.AREA_RESP || req.params.AREA_RESP || req.body.AREA_RESP;
 
+  const anio = anioDeQuincena(quin, req.query?.anio || req.params?.anio || req.body?.anio || req.body?.ANIO);
+
   // Construir el filtro
   const filtro = {
     QUINCENA: parseInt(quin, 10),
+    AÑO: filtroAnio(anio),
   };
 
   // Si AREA_RESP es un array, usamos $in; si es un string, usamos igualdad
@@ -715,9 +720,11 @@ reportesIncidenciasController.printIndividualEconomicDays = async (
 };
 reportesIncidenciasController.printIncidencias = async (req, res) => {
   const { area, quin } = req.params;
+  const anio = anioDeQuincena(quin, req.query?.anio || req.body?.ANIO);
 
   const incidencias_central = await query("INCIDENCIAS", {
     QUINCENA: parseInt(quin, 10),
+    AÑO: filtroAnio(anio),
     AREA_RESP: area,
   });
 
@@ -770,7 +777,7 @@ reportesIncidenciasController.printIncidencias = async (req, res) => {
         "ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO",
         "JULIO", "AGOSTO", "SEPTIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE"
       ];
-      const year = new Date().getFullYear();
+      const year = anio;
       const month = Math.ceil(quincena / 2);
       const isFirstHalf = quincena % 2 !== 0;
 
@@ -821,7 +828,7 @@ reportesIncidenciasController.printIncidencias = async (req, res) => {
         {
           length:
             new Date(
-              new Date().getFullYear(),
+              anio,
               parseInt(quin / 2),
               0,
             ).getDate() - 15,
@@ -998,8 +1005,10 @@ reportesIncidenciasController.printInasistencias = async (req, res) => {
     "SELECT * FROM proyectos",
   );
 
+  const anio = anioDeQuincena(quin, req.query?.anio || req.body?.ANIO);
   const inasistencias_central = await query("INCIDENCIAS", {
     QUINCENA: parseInt(quin, 10),
+    AÑO: filtroAnio(anio),
     AREA_RESP: area,
   });
 
@@ -1049,7 +1058,7 @@ reportesIncidenciasController.printInasistencias = async (req, res) => {
       "NOVIEMBRE",
       "DICIEMBRE",
     ];
-    const year = new Date().getFullYear();
+    const year = anio;
     const month = Math.ceil(quincena / 2);
     const isFirstHalf = quincena % 2 !== 0;
 
@@ -1289,7 +1298,8 @@ reportesIncidenciasController.printRetardosDbf = async (req, res) => {
     const quin = req.query.QUIN || req.params.QUIN || req.body.QUIN;
     const areaResp = req.query.AREA_RESP || req.params.AREA_RESP || req.body.AREA_RESP;
 
-    const filtro = { QUINCENA: parseInt(quin, 10) };
+    const anio = anioDeQuincena(quin, req.query?.anio || req.body?.ANIO);
+    const filtro = { QUINCENA: parseInt(quin, 10), AÑO: filtroAnio(anio) };
     if (areaResp)
       filtro.AREA_RESP = Array.isArray(areaResp) ? { $in: areaResp } : areaResp;
 
@@ -1776,10 +1786,10 @@ reportesIncidenciasController.generateReporteVisitaDom = async (req, res) => {
   const quin = parseInt(req.params.quincena, 10);
 
   const getQuincenaFromFecha = (fecha) => {
-    const date = new Date(fecha);
-    const year = date.getFullYear();
-    const month = date.getMonth() + 1;
-    const day = date.getDate();
+    // new Date("YYYY-MM-DD") es UTC y en México cae el día anterior
+    const date = moment(fecha, "YYYY-MM-DD");
+    const month = date.month() + 1;
+    const day = date.date();
     let quincenaDelMes = day <= 15 ? 1 : 2;
     let quincenaDelAnio = (month - 1) * 2 + quincenaDelMes;
     return quincenaDelAnio;
@@ -1792,7 +1802,11 @@ reportesIncidenciasController.generateReporteVisitaDom = async (req, res) => {
     return tipo === "visita domiciliaria";
   });
 
+  const anio = anioDeQuincena(quin, req.query?.anio);
   const justificantesFiltrados = justificantes.filter((j) => {
+    const anioJustificante =
+      anioDeFecha(j.FECHA) ?? anioDeFecha(j.DESDE) ?? Number(j.AÑO);
+    if (anioJustificante !== anio) return false;
     if (j.QUIN !== undefined && j.QUIN !== null) {
       return parseInt(j.QUIN, 10) === quin;
     } else if (j.FECHA) {

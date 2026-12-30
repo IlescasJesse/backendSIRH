@@ -8,6 +8,7 @@ const moment = require("moment");
 const fs = require("fs");
 const PizZip = require("pizzip");
 const Docxtemplater = require("docxtemplater");
+const { anioDeQuincena, rangoQuincena } = require("../../libs/ejercicio");
 
 const reportesPermisosExtController = {};
 
@@ -205,16 +206,13 @@ reportesPermisosExtController.printReportType = async (req, res) => {
     const currentDateTime = new Date().toLocaleString("en-US", {
         timeZone: "America/Mexico_City",
     });
-    const currentYear = moment().year();
+    const anio = anioDeQuincena(undefined, req.body.anio || req.body.ANIO);
     const typeClean = String(type || "").trim().toUpperCase();
-    const yearFilter = [currentYear, `${currentYear}`];
 
     const filter = {
         TIPO: typeClean,
-        $or: [
-            { AÑO: { $in: yearFilter } },
-            { ANO: { $in: yearFilter } },
-        ],
+        DESDE: { $lte: `${anio}-12-31` },
+        HASTA: { $gte: `${anio}-01-01` },
     };
 
     const permisosExt = await query("PERMISOS_EXT", filter);
@@ -334,7 +332,7 @@ reportesPermisosExtController.printReportQuincena = async (req, res) => {
     const currentDateTime = new Date().toLocaleString("en-US", {
         timeZone: "America/Mexico_City",
     });
-    const year = moment().year();
+    const year = anioDeQuincena(quincena, req.body.anio || req.body.ANIO);
 
     const q = Number(quincena);
     if (!q || q < 1 || q > 24) {
@@ -346,12 +344,11 @@ reportesPermisosExtController.printReportQuincena = async (req, res) => {
     const startDay = isSecond ? 16 : 1;
     const endDay = isSecond ? moment({ year, month: month - 1 }).endOf("month").date() : 15;
 
-    const desdeQuincena = moment({ year, month: month - 1, day: startDay }).format("YYYY-MM-DD");
-    const hastaQuincena = moment({ year, month: month - 1, day: endDay }).format("YYYY-MM-DD");
+    // Traslape de fechas: un permiso de dos años sale en ambos
+    const { desde: desdeQuincena, hasta: hastaQuincena } = rangoQuincena(q, year);
 
     const filter = {
         $and: [
-            { $or: [{ AÑO: { $in: [year, `${year}`] } }, { ANO: { $in: [year, `${year}`] } }] },
             { DESDE: { $lte: hastaQuincena } },
             { HASTA: { $gte: desdeQuincena } },
         ],
@@ -503,7 +500,7 @@ reportesPermisosExtController.printReportQuincenaAndType = async (req, res) => {
     const currentDateTime = new Date().toLocaleString("en-US", {
         timeZone: "America/Mexico_City",
     });
-    const year = moment().year();
+    const year = anioDeQuincena(quincena, req.body.anio || req.body.ANIO);
 
     const q = Number(quincena);
     if (!q || q < 1 || q > 24) {
@@ -530,12 +527,11 @@ reportesPermisosExtController.printReportQuincenaAndType = async (req, res) => {
     const startDay = isSecond ? 16 : 1;
     const endDay = isSecond ? moment({ year, month: month - 1 }).endOf("month").date() : 15;
 
-    const desdeQuincena = moment({ year, month: month - 1, day: startDay }).format("YYYY-MM-DD");
-    const hastaQuincena = moment({ year, month: month - 1, day: endDay }).format("YYYY-MM-DD");
+    // Traslape de fechas: un permiso de dos años sale en ambos
+    const { desde: desdeQuincena, hasta: hastaQuincena } = rangoQuincena(q, year);
 
     const filter = {
         $and: [
-            { $or: [{ AÑO: { $in: [year, `${year}`] } }, { ANO: { $in: [year, `${year}`] } }] },
             { DESDE: { $lte: hastaQuincena } },
             { HASTA: { $gte: desdeQuincena } },
             { TIPO: { $in: [tipo] } },

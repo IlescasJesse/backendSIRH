@@ -20,6 +20,7 @@ const {
 const { es } = require("date-fns/locale");
 const { querysql } = require("../../config/mysql");
 const { tieneListaAsistencia, validarListaAsistencia } = require("../../libs/listaAsistencia");
+const { anioDeQuincena, anioDeFecha, filtroAnio } = require("../../libs/ejercicio");
 const getCustomQuarter = (date) => {
   const month = moment(date, "YYYY-MM-DD").month() + 1;
   if (month >= 1 && month <= 4) return 1;
@@ -872,7 +873,8 @@ incidenciasController.newJustification = async (req, res) => {
       ...(MOTIVO ? { MOTIVO } : {}),
       ...(NUM_OFICIO ? { NUM_OFICIO } : {}),
       OBSERVACIONES,
-      AÑO: moment(FECHA).year(),
+      // Con rango no llega FECHA: se toma DESDE
+      AÑO: anioDeFecha(FECHA) ?? anioDeFecha(DESDE),
       NUMTARJETA,
       FOLIO,
       TIPO_COMPROBANTE,
@@ -1013,10 +1015,12 @@ incidenciasController.saveIncidencia = async (req, res) => {
   }
 
   try {
-    // Check if an incidence already exists with the same RFC and QUINCENA
+    // Check if an incidence already exists with the same RFC, QUINCENA y AÑO
+    data.AÑO = anioDeQuincena(data.QUINCENA, data.AÑO);
     const existingIncidence = await query("INCIDENCIAS", {
       RFC: data.RFC,
       QUINCENA: data.QUINCENA,
+      AÑO: filtroAnio(data.AÑO),
     });
 
     if (existingIncidence.length > 0) {
@@ -1029,9 +1033,8 @@ incidenciasController.saveIncidencia = async (req, res) => {
       );
     } else {
       // Create a new incidence document
-      if (!data._id) {
-        data._id = new ObjectId(); // Generate a new unique _id if not provided
-      }
+      // Siempre _id nuevo: el recibido puede ser de un documento de otro año
+      data._id = new ObjectId();
       await insertOne("INCIDENCIAS", data);
     }
 
@@ -1432,6 +1435,11 @@ incidenciasController.updateJustification = async (req, res) => {
       return res.status(404).send({ error: "Justification not found" });
     }
 
+    // Recalcular AÑO con las fechas nuevas; nunca guardar NaN o null
+    const anio = anioDeFecha(updateData.FECHA) ?? anioDeFecha(updateData.DESDE);
+    if (anio) updateData.AÑO = anio;
+    else delete updateData.AÑO;
+
     await updateOne(
       "JUSTIFICACIONES",
       { _id: new ObjectId(_id) },
@@ -1651,9 +1659,12 @@ incidenciasController.deleteEconomicPermit = async (req, res) => {
 incidenciasController.getIncidencias = async (req, res) => {
   const id = req.params.id;
   try {
-    const incidencias = await query("INCIDENCIAS", {
-      ID_CTRL_ASIST: new ObjectId(id),
-    });
+    // La captura compara solo por QUINCENA: cada una va con un único año, el mismo
+    // que usa saveIncidencia (en enero, la 24 es la del año anterior)
+    const todas = await query("INCIDENCIAS", { ID_CTRL_ASIST: new ObjectId(id) });
+    const incidencias = todas.filter(
+      (i) => Number(i.AÑO) === anioDeQuincena(i.QUINCENA, req.query?.anio),
+    );
 
     res.send(incidencias);
   } catch (error) {
