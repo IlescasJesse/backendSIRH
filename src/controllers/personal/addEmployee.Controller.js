@@ -2,6 +2,7 @@ const { query, updateOne, insertOne } = require("../../config/mongo");
 const { ObjectId } = require("mongodb");
 const { querysql } = require("../../config/mysql");
 const { getAdscripciones } = require("../../libs/adscriptions");
+const { hoyMx } = require("../../libs/ejercicio");
 const fs = require("fs");
 const path = require("path");
 const { PDFDocument, StandardFonts } = require("pdf-lib");
@@ -985,10 +986,10 @@ employeeController.newPlaza = async (req, res) => {
     await insertOne("PLAZAS", {
       previousOcuppants: [
         {
-          NOMBRE: "PLAZA DE NUEVA CREACION",
+          NOMBRE: "N/A",
           FECHA: null,
           FECHA_BAJA: null,
-          MOTIVO_BAJA: null,
+          MOTIVO_BAJA: "N/A",
           OWNER: true
         },
       ],
@@ -1017,7 +1018,7 @@ employeeController.newPlaza = async (req, res) => {
       personal: [
         {
           autor: "Sistema",
-          comentario: "Creación de plaza",
+          comentario: `PLAZA DE NUEVA CREACION. CREADA EL ${hoyMx().split("-").reverse().join("/")}`,
           fecha: new Date().toLocaleString("es-MX", {
             timeZone: "America/Mexico_City",
           }),

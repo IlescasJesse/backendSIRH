@@ -51,7 +51,8 @@ async function sugerenciaPrevia(idEmpleado) {
 async function ocupanteAnterior(numpla) {
   if (numpla === undefined || numpla === null) return null;
   const [plaza] = await query("PLAZAS", { NUMPLA: numpla });
-  const titulares = (plaza?.previousOcuppants || []).filter((o) => o.OWNER === true);
+  // "N/A" es la entrada de una plaza de nueva creación: no hay a quién reincorporar
+  const titulares = (plaza?.previousOcuppants || []).filter((o) => o.OWNER === true && o.NOMBRE !== "N/A");
   const ultimo = titulares[titulares.length - 1];
   if (!ultimo) return null;
   return { ...separarNombreNota(ultimo.NOMBRE), MOTIVO_BAJA: ultimo.MOTIVO_BAJA || null };
