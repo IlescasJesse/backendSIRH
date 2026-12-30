@@ -12,6 +12,7 @@ const {
   PROYECTOS_CATASTRO,
   getAreaResp,
 } = require("../libs/areaResp");
+const { hoyMx } = require("../libs/ejercicio");
 require("dotenv").config();
 
 
@@ -77,9 +78,10 @@ agenda.define("bajasExtemporaneas", async (job) => {
   let registrosErrores = 0;
 
   try {
-    const today = new Date().toISOString().slice(0, 10);
+    // Fecha de México y solo anteriores a hoy (igual que la captura): la baja no aplica en el último día laboral
+    const today = hoyMx();
     const bajasPendientes = await query("BAJAS", {
-      discharge_date: { $lte: today },
+      discharge_date: { $lt: today },
       $or: [
         { PROCESADO: false },
         { PROCESADO: "false" },
@@ -99,7 +101,7 @@ agenda.define("bajasExtemporaneas", async (job) => {
       try {
         console.log(`Procesando baja extemporánea: ${baja._id}`);
 
-        if (baja.discharge_date <= today && baja.reason !== "L-PRRO") {
+        if (baja.discharge_date < today && baja.reason !== "L-PRRO") {
           const limpiezaPlantilla = {
             CONSEC: null,
             CURP: null,
