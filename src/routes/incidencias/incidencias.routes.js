@@ -109,6 +109,15 @@ router.put("/updateStatusEmployee", verifyToken, requirePermission(['AEI-EE', 'P
 // Ruta para obtener todos los empleados que tienen un status employee
 router.post("/getAllEmployeesByStatus", verifyToken, requirePermission(['AEI-EE']), incidenciasController.getAllEmployeesByStatus);
 
+// Ruta para obtener al personal con estatus por vencer
+router.get("/getEstatusPorVencer", verifyToken, requirePermission(['AEI-EE']), incidenciasController.getEstatusPorVencer);
+
+// Ruta para prorrogar en lote los estatus por vencer
+router.put("/prorrogarEstatus", verifyToken, requirePermission(['AEI-EE']), incidenciasController.prorrogarEstatus);
+
+// Ruta para marcar (o desmarcar) estatus que no se van a renovar
+router.put("/noRenovarEstatus", verifyToken, requirePermission(['AEI-EE']), incidenciasController.noRenovarEstatus);
+
 // Ruta para crear un permiso económico
 router.post("/newPermit", verifyToken, requirePermission(['AEI-PEF', 'AEI-PEP']), incidenciasController.newEconomicPermit);
 

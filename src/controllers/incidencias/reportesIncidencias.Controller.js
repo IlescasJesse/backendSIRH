@@ -1914,10 +1914,11 @@ reportesIncidenciasController.generateReporteVisitaDom = async (req, res) => {
 
   const filePath = path.join(
     __dirname,
-    `../../docs/reportes/incidencias/visitas_domiciliarias/QUINCENA_${quin}.pdf`,
+    `../../docs/reportes/incidencias/visitas_domiciliarias/QUINCENA_${quin}_${anio}.pdf`,
   );
 
   try {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
     const stream = fs.createWriteStream(filePath);
 
     stream.on("error", (err) => {

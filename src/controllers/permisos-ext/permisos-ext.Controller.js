@@ -7,7 +7,7 @@ const {
 const { ObjectId } = require("mongodb");
 const moment = require("moment");
 const { querysql } = require("../../config/mysql");
-const { anioDeQuincena, rangoQuincena } = require("../../libs/ejercicio");
+const { anioDeQuincena, rangoQuincena, filtroAnio } = require("../../libs/ejercicio");
 
 
 const permisosExtController = {};
@@ -77,6 +77,11 @@ permisosExtController.getProfile = async (req, res) => {
       ID_CTRL_ASIST: new ObjectId(emp.ID_CTRL_ASIST) || [],
       AÑO: currentYear,
     });
+    // Permisos económicos del año anterior, para consultar sus quincenas en el calendario
+    const permisosAnterior = await query("PERMISOS_ECONOMICOS", {
+      ID_CTRL_ASIST: new ObjectId(emp.ID_CTRL_ASIST) || [],
+      AÑO: filtroAnio(currentYear - 1),
+    });
     const permisosExt = await query("PERMISOS_EXT", {
       ID_CTRL_ASIST: new ObjectId(emp.ID_CTRL_ASIST) || [],
     });
@@ -96,6 +101,7 @@ permisosExtController.getProfile = async (req, res) => {
     const ASIST_PROFILE = {
       employee: [emp],
       permisos: permits,
+      permisosAnterior,
       justificantes: justificantes,
       incapacidades: incapacidades,
       permisosExt: permisosExt,

@@ -20,7 +20,8 @@ const {
 const { es } = require("date-fns/locale");
 const { querysql } = require("../../config/mysql");
 const { tieneListaAsistencia, validarListaAsistencia } = require("../../libs/listaAsistencia");
-const { anioDeQuincena, anioDeFecha, filtroAnio } = require("../../libs/ejercicio");
+const { diasPorFecha } = require("../../libs/calendario");
+const { anioDeQuincena, anioDeFecha, filtroAnio, hoyMx } = require("../../libs/ejercicio");
 const getCustomQuarter = (date) => {
   const month = moment(date, "YYYY-MM-DD").month() + 1;
   if (month >= 1 && month <= 4) return 1;
@@ -382,6 +383,12 @@ incidenciasController.getProfile = async (req, res) => {
       AÑO: currentYear,
     });
 
+    // Aparte para no alterar el cálculo de días: en enero se sigue consultando la Q24 anterior
+    const permisosAnterior = await query("PERMISOS_ECONOMICOS", {
+      ID_CTRL_ASIST: new ObjectId(emp.ID_CTRL_ASIST) || [],
+      AÑO: filtroAnio(currentYear - 1),
+    });
+
     const justificantes = await query("JUSTIFICACIONES", {
       ID_CTRL_ASIST: new ObjectId(emp.ID_CTRL_ASIST) || [],
     });
@@ -447,6 +454,7 @@ incidenciasController.getProfile = async (req, res) => {
     const ASIST_PROFILE = {
       employee: [emp],
       permisos: permits,
+      permisosAnterior,
       justificantes: justificantes,
       incapacidades: incapacidades,
       permisosExt: permisosExt,
@@ -756,9 +764,7 @@ incidenciasController.newEconomicPermit = async (req, res) => {
     }
 
     // Consultar los días del rango en CALENDARIO
-    const calendarData = await query("CALENDARIO", {
-      FECHA: { $in: rangeDays },
-    });
+    const calendarData = await diasPorFecha(rangeDays);
 
     // Validar si algún día del rango es inhábil
     const inhabilDays = calendarData.filter(
@@ -774,12 +780,8 @@ incidenciasController.newEconomicPermit = async (req, res) => {
 
     // Consultar el día anterior a DESDE y el día posterior a HASTA
     const [prevDayData, nextDayData] = await Promise.all([
-      query("CALENDARIO", {
-        FECHA: moment(DESDE).subtract(1, "days").format("DD-MM-YYYY"),
-      }),
-      query("CALENDARIO", {
-        FECHA: moment(HASTA).add(1, "days").format("DD-MM-YYYY"),
-      }),
+      diasPorFecha([moment(DESDE).subtract(1, "days").format("DD-MM-YYYY")]),
+      diasPorFecha([moment(HASTA).add(1, "days").format("DD-MM-YYYY")]),
     ]);
 
     // Validar si el día anterior o posterior es inhábil (excepto fines de semana)
@@ -1345,9 +1347,7 @@ incidenciasController.updateEconomicPermit = async (req, res) => {
     }
 
     // Consultar los días del rango en CALENDARIO
-    const calendarData = await query("CALENDARIO", {
-      FECHA: { $in: rangeDays },
-    });
+    const calendarData = await diasPorFecha(rangeDays);
 
     // Validar si algún día del rango es inhábil
     const inhabilDays = calendarData.filter(
@@ -1363,14 +1363,8 @@ incidenciasController.updateEconomicPermit = async (req, res) => {
 
     // Consultar el día anterior a DESDE y el día posterior a HASTA
     const [prevDayData, nextDayData] = await Promise.all([
-      query("CALENDARIO", {
-        FECHA: moment(permitData.DESDE)
-          .subtract(1, "days")
-          .format("DD-MM-YYYY"),
-      }),
-      query("CALENDARIO", {
-        FECHA: moment(permitData.HASTA).add(1, "days").format("DD-MM-YYYY"),
-      }),
+      diasPorFecha([moment(permitData.DESDE).subtract(1, "days").format("DD-MM-YYYY")]),
+      diasPorFecha([moment(permitData.HASTA).add(1, "days").format("DD-MM-YYYY")]),
     ]);
 
     // Validar si el día anterior o posterior es inhábil (excepto fines de semana)
@@ -2912,6 +2906,243 @@ incidenciasController.getAllEmployeesByStatus = async (req, res) => {
   } catch (error) {
     console.error("Error al obtener empleados:", error.message);
     res.status(500).json({ message: "Error al obtener la información." });
+  }
+};
+
+// ── Estatus por vencer: incidencias decide si prorroga o no renueva ──
+
+const MAX_PERSONAS_LOTE = 1000;
+
+const esFechaReal = (f) => typeof f === "string" && moment(f, "YYYY-MM-DD", true).isValid();
+
+const listaEstatus = (persona) => (Array.isArray(persona.STATUS_EMPLEADO) ? persona.STATUS_EMPLEADO : []);
+
+const nombreCompleto = (p) => `${p.APE_PAT || ""} ${p.APE_MAT || ""} ${p.NOMBRES || ""}`.trim();
+
+const resumenEstatus = (s) => ({
+  STATUS: s.STATUS,
+  LUGAR_COMISIONADO: s.LUGAR_COMISIONADO || null,
+  CLAVE: s.CLAVE || null,
+  DESDE: s.DESDE || null,
+  HASTA: s.HASTA || null,
+  FOLIO: s.FOLIO || null,
+  OBSERVACIONES: s.OBSERVACIONES || null,
+  PRORROGA_PROVISIONAL: s.PRORROGA_PROVISIONAL === true,
+  NO_RENOVAR: s.NO_RENOVAR === true,
+});
+
+// Bajas sin procesar por empleado (cuando ya se procesó, PROCESADO es true o la fecha del proceso)
+async function bajasProgramadas() {
+  // $in con null también incluye los documentos sin el campo
+  const bajas = await query("BAJAS", { PROCESADO: { $in: [false, "false", "FALSE", null] } });
+  return new Map(bajas.map((b) => [String(b.id_employee), b.discharge_date || "SIN FECHA"]));
+}
+
+incidenciasController.getEstatusPorVencer = async (req, res) => {
+  const dias = req.query.dias === undefined ? 15 : Number(req.query.dias);
+  if (!Number.isInteger(dias) || dias < 1 || dias > 90) {
+    return res.status(400).json({ message: "Los días deben ser un número entero entre 1 y 90." });
+  }
+  const limite = moment(hoyMx(), "YYYY-MM-DD").add(dias, "days").format("YYYY-MM-DD");
+  const vence = (s) => Boolean(s.STATUS && s.HASTA && s.HASTA <= limite);
+
+  try {
+    const personas = await query("PLANTILLA", {
+      status: 1,
+      STATUS_EMPLEADO: { $elemMatch: { STATUS: { $ne: null }, HASTA: { $gt: "", $lte: limite } } },
+    });
+    if (!personas.length) return res.status(200).json([]);
+
+    const bajas = await bajasProgramadas();
+    const filas = personas
+      .map((p) => {
+        const estatus = listaEstatus(p).filter((s) => s && s.STATUS);
+        return {
+          _id: p._id,
+          NOMBRE: nombreCompleto(p),
+          NUMTARJETA: p.NUMTARJETA || "",
+          TIPONOM: p.TIPONOM || "",
+          ADSCRIPCION: p.ADSCRIPCION || "",
+          AREA_RESP: p.AREA_RESP || "",
+          ESTATUS: estatus.filter(vence).map(resumenEstatus),
+          TAMBIEN_TIENE: estatus.filter((s) => !vence(s)).map(resumenEstatus),
+          BAJA_PROGRAMADA: bajas.get(String(p._id)) || null,
+        };
+      })
+      .sort((a, b) => a.NOMBRE.localeCompare(b.NOMBRE, "es"));
+
+    res.status(200).json(filas);
+  } catch (error) {
+    console.error("Error al obtener estatus por vencer:", error.message);
+    res.status(500).json({ message: "Error al obtener la información." });
+  }
+};
+
+// Devuelve el mensaje de error del arreglo de personas, o null si es válido
+function validarPersonasLote(personas) {
+  if (!Array.isArray(personas) || !personas.length) return "Debe indicar al menos una persona.";
+  if (personas.length > MAX_PERSONAS_LOTE) return `No se pueden procesar más de ${MAX_PERSONAS_LOTE} personas a la vez.`;
+  const ids = new Set();
+  for (const p of personas) {
+    if (typeof p?._id !== "string" || !/^[a-f\d]{24}$/i.test(p._id)) return "Hay un identificador de persona no válido.";
+    if (ids.has(p._id.toLowerCase())) return "Hay personas repetidas.";
+    ids.add(p._id.toLowerCase());
+    const estatusValidos =
+      Array.isArray(p.estatus) &&
+      p.estatus.length &&
+      p.estatus.every((s) => typeof s?.STATUS === "string" && s.STATUS && typeof s.HASTA === "string" && s.HASTA);
+    if (!estatusValidos) return "Hay personas sin estatus válidos.";
+  }
+  return null;
+}
+
+// Guarda el movimiento en el historial con los mismos campos que updateStatusEmployee
+function guardarHistorialEstatus(idEmpleado, antes, nuevo, currentDateTime) {
+  const hsy_data = {
+    ...nuevo,
+    currentDateTime,
+    last_status: antes.STATUS,
+    last_lugarComisionado: antes.LUGAR_COMISIONADO || null,
+    last_desde: antes.DESDE || null,
+    last_hasta: antes.HASTA || null,
+    last_clave: antes.CLAVE || null,
+    last_folio: antes.FOLIO || null,
+    id_employee: idEmpleado,
+  };
+  delete hsy_data._id;
+  return insertOne("HSY_STATUS_EMPLEADO", hsy_data);
+}
+
+// Aplica un cambio a los estatus indicados (mismo STATUS y HASTA) de cada persona.
+// El filtro con el valor leído evita pisar una edición hecha al mismo tiempo.
+async function cambiarEstatusEnLote(personas, username, { rechazar, cambiar, accion, historial }) {
+  const currentDateTime = new Date().toLocaleString("es-MX", { timeZone: "America/Mexico_City" });
+  const leidas = await query("PLANTILLA", { _id: { $in: personas.map((p) => new ObjectId(p._id)) }, status: 1 });
+  const porId = new Map(leidas.map((p) => [String(p._id), p]));
+  const omitidos = [];
+  let cambiados = 0;
+
+  for (const { _id, estatus } of personas) {
+    const omitir = (motivo) => omitidos.push({ _id, motivo });
+    const persona = porId.get(_id.toLowerCase());
+    if (!persona) {
+      omitir("La persona no existe o no está activa.");
+      continue;
+    }
+    const motivoRechazo = rechazar?.(estatus, _id);
+    if (motivoRechazo) {
+      omitir(motivoRechazo);
+      continue;
+    }
+
+    const tocados = [];
+    const nuevos = listaEstatus(persona).map((s) => {
+      if (!s || !estatus.some((e) => e.STATUS === s.STATUS && e.HASTA === s.HASTA)) return s;
+      const nuevo = cambiar({ ...s });
+      tocados.push([s, nuevo]);
+      return nuevo;
+    });
+    if (!tocados.length) {
+      omitir("El estatus cambió o ya no existe; recargue el listado.");
+      continue;
+    }
+
+    try {
+      const resultado = await updateOne(
+        "PLANTILLA",
+        { _id: persona._id, STATUS_EMPLEADO: persona.STATUS_EMPLEADO },
+        { $set: { STATUS_EMPLEADO: nuevos } },
+      );
+      if (resultado.matchedCount !== 1) {
+        omitir("Se editó mientras se guardaba; recargue el listado.");
+        continue;
+      }
+    } catch (error) {
+      console.error(`Error al actualizar el estatus de ${_id}:`, error.message);
+      omitir("No se pudo guardar.");
+      continue;
+    }
+    cambiados++;
+
+    // El cambio ya quedó guardado: si falla el registro no se reporta como omitido
+    try {
+      if (historial) {
+        for (const [antes, nuevo] of tocados) {
+          await guardarHistorialEstatus(persona._id, antes, nuevo, currentDateTime);
+        }
+      }
+      await insertOne("USER_ACTIONS", {
+        username,
+        module: "AEI-EE",
+        action: accion(nombreCompleto(persona)),
+        timestamp: currentDateTime,
+      });
+    } catch (error) {
+      console.error(`Error al registrar el movimiento de ${_id}:`, error.message);
+    }
+  }
+
+  return { cambiados, omitidos };
+}
+
+incidenciasController.prorrogarEstatus = async (req, res) => {
+  const { personas, hasta } = req.body || {};
+  const errorPersonas = validarPersonasLote(personas);
+  if (errorPersonas) return res.status(400).json({ message: errorPersonas });
+  if (!esFechaReal(hasta) || hasta < hoyMx()) {
+    return res.status(400).json({ message: "La nueva fecha no es válida o es anterior a hoy." });
+  }
+  if (personas.some((p) => p.estatus.some((s) => hasta <= s.HASTA))) {
+    return res.status(400).json({ message: "La nueva fecha debe ser posterior a la fecha de término de cada estatus." });
+  }
+
+  try {
+    const bajas = await bajasProgramadas();
+    const { cambiados, omitidos } = await cambiarEstatusEnLote(personas, req.user.username, {
+      rechazar: (estatus, id) => {
+        if (bajas.has(id.toLowerCase())) return "Tiene una baja programada; no se prorroga en lote.";
+        if (estatus.some((s) => s.STATUS === "LIC_ENF")) {
+          return "La licencia por enfermedad se prorroga desde el perfil con su documento médico.";
+        }
+        return null;
+      },
+      cambiar: (s) => {
+        delete s.PRORROGA_PROVISIONAL;
+        delete s.NO_RENOVAR;
+        return { ...s, HASTA: hasta };
+      },
+      accion: (nombre) => `PRORROGÓ EL ESTATUS DEL EMPLEADO "${nombre}" AL ${hasta.split("-").reverse().join("/")}`,
+      historial: true,
+    });
+    res.status(200).json({ prorrogados: cambiados, omitidos });
+  } catch (error) {
+    console.error("Error al prorrogar estatus:", error.message);
+    res.status(500).json({ message: "Error al prorrogar los estatus." });
+  }
+};
+
+incidenciasController.noRenovarEstatus = async (req, res) => {
+  const { personas, noRenovar } = req.body || {};
+  const errorPersonas = validarPersonasLote(personas);
+  if (errorPersonas) return res.status(400).json({ message: errorPersonas });
+  if (typeof noRenovar !== "boolean") {
+    return res.status(400).json({ message: "Debe indicar si se renueva o no." });
+  }
+
+  try {
+    const { cambiados, omitidos } = await cambiarEstatusEnLote(personas, req.user.username, {
+      cambiar: (s) => {
+        if (noRenovar) return { ...s, NO_RENOVAR: true };
+        delete s.NO_RENOVAR;
+        return s;
+      },
+      accion: (nombre) =>
+        `${noRenovar ? "MARCÓ COMO NO RENOVAR" : "QUITÓ LA MARCA DE NO RENOVAR"} EL ESTATUS DEL EMPLEADO "${nombre}"`,
+    });
+    res.status(200).json({ actualizados: cambiados, omitidos });
+  } catch (error) {
+    console.error("Error al marcar estatus:", error.message);
+    res.status(500).json({ message: "Error al guardar la información." });
   }
 };
 

@@ -1,6 +1,7 @@
 const { query, updateOne, insertOne } = require("../../config/mongo");
 const moment = require("moment-timezone");
 const { ObjectId } = require("mongodb");
+const { calendarioDeAnio } = require("../../libs/calendario");
 const calendarController = {};
 
 // Definir los días de cada quincena para cada mes
@@ -19,6 +20,34 @@ const quincenasPorMes = {
   12: [15, 16], // Diciembre: 15 días en la primera quincena, 16 en la segunda
 };
 
+// Agrupa los días en un arreglo por quincena (posición = número de quincena - 1)
+function agruparPorQuincena(data) {
+  const organizedData = {};
+  data.forEach((item) => {
+    const fecha = moment(item.FECHA, "DD-MM-YYYY");
+    const mes = fecha.month() + 1; // Los meses en moment son 0-11
+    const dia = fecha.date();
+    const [primeraQuincena] = quincenasPorMes[mes];
+
+    // Determinar a qué quincena pertenece el día
+    const quincena =
+      dia <= primeraQuincena
+        ? (mes - 1) * 2 + 1 // Primera quincena del mes
+        : (mes - 1) * 2 + 2; // Segunda quincena del mes
+
+    if (!organizedData[quincena]) {
+      organizedData[quincena] = [];
+    }
+    organizedData[quincena].push(item);
+  });
+
+  // Convertir el objeto en un array de arrays, con las quincenas en orden
+  return Object.keys(organizedData)
+    .sort((a, b) => a - b)
+    .map((key) => organizedData[key]);
+}
+
+// Sin ?anio: año actual hasta la quincena actual. Con un año anterior: sus 24 quincenas.
 calendarController.getCalendar = async (req, res) => {
   try {
     // Obtener la fecha actual
@@ -32,79 +61,33 @@ calendarController.getCalendar = async (req, res) => {
     // Calcular el número de quincena en el año
     const quinNumber = (currentMonth - 1) * 2 + currentQuin;
 
-    // Imprimir el número de quincena en consola para verificar
-    console.log(`Número de quincena actual: ${quinNumber}`);
+    const pedido = req.query?.anio;
+    const anio = pedido === undefined ? currentYear : Number(pedido);
 
-    // Realizar la consulta a MongoDB para obtener los datos de la quincena actual y anteriores
-    const data = await query("CALENDARIO", { QUIN: { $lte: quinNumber } });
-
-    // Organizar los datos en arrays separados por quincena
-    const organizedData = {};
-    data.forEach((item) => {
-      const fecha = moment(item.FECHA, "DD-MM-YYYY");
-      const mes = fecha.month() + 1; // Los meses en moment son 0-11
-      const dia = fecha.date();
-      const [primeraQuincena, segundaQuincena] = quincenasPorMes[mes];
-
-      // Determinar a qué quincena pertenece el día
-      const quincena =
-        dia <= primeraQuincena
-          ? (mes - 1) * 2 + 1 // Primera quincena del mes
-          : (mes - 1) * 2 + 2; // Segunda quincena del mes
-
-      if (!organizedData[quincena]) {
-        organizedData[quincena] = [];
-      }
-      organizedData[quincena].push(item);
-    });
-
-    // Convertir el objeto en un array de arrays
-    const result = Object.keys(organizedData)
-      .sort((a, b) => a - b) // Asegurar que las quincenas estén en orden
-      .map((key) => organizedData[key]);
+    let data = anio > currentYear ? [] : await calendarioDeAnio(anio);
+    // Si aún no se carga el calendario del año actual, se responde con lo que haya
+    if (!data.length && pedido === undefined) data = await query("CALENDARIO", {});
+    if (anio === currentYear) data = data.filter((d) => d.QUIN <= quinNumber);
 
     // Enviar el resultado
-    res.send(result);
+    res.send(agruparPorQuincena(data));
   } catch (error) {
     console.error("Error en la consulta a MongoDB:", error);
     res.status(500).send("Error en la consulta");
   }
 };
 
-// Función para obtener todos los datos del calendario sin filtrar por quincena
+// Función para obtener todo el calendario de un año (por omisión, el actual)
 calendarController.getFullCalendar = async (req, res) => {
   try {
+    const pedido = req.query?.anio;
+    const anio = pedido === undefined ? moment().tz("America/Mexico_City").year() : Number(pedido);
 
-    // Realizar la consulta a MongoDB para obtener los datos de las
-    const data = await query("CALENDARIO");
-
-    // Organizar los datos en arrays separados por quincena
-    const organizedData = {};
-    data.forEach((item) => {
-      const fecha = moment(item.FECHA, "DD-MM-YYYY");
-      const mes = fecha.month() + 1; // Los meses en moment son 0-11
-      const dia = fecha.date();
-      const [primeraQuincena, segundaQuincena] = quincenasPorMes[mes];
-
-      // Determinar a qué quincena pertenece el día
-      const quincena =
-        dia <= primeraQuincena
-          ? (mes - 1) * 2 + 1 // Primera quincena del mes
-          : (mes - 1) * 2 + 2; // Segunda quincena del mes
-
-      if (!organizedData[quincena]) {
-        organizedData[quincena] = [];
-      }
-      organizedData[quincena].push(item);
-    });
-
-    // Convertir el objeto en un array de arrays
-    const result = Object.keys(organizedData)
-      .sort((a, b) => a - b) // Asegurar que las quincenas estén en orden
-      .map((key) => organizedData[key]);
+    let data = await calendarioDeAnio(anio);
+    if (!data.length && pedido === undefined) data = await query("CALENDARIO", {});
 
     // Enviar el resultado
-    res.send(result);
+    res.send(agruparPorQuincena(data));
   } catch (error) {
     console.error("Error en la consulta a MongoDB:", error);
     res.status(500).send("Error en la consulta");
@@ -138,11 +121,19 @@ calendarController.changeStatus = async (req, res) => {
         updateFields["MOTIVO"] = MOTIVO;
       }
     }
-    const calendario = await query("CALENDARIO", { _id: new ObjectId(_id) });
+    // El día puede ser del año anterior, cuyo calendario ya está renombrado
+    const anio = moment().tz("America/Mexico_City").year();
+    let coleccion = "CALENDARIO";
+    let calendario = await query(coleccion, { _id: new ObjectId(_id) });
+    if (!calendario.length) {
+      coleccion = `CALENDARIO_${anio - 1}`;
+      calendario = await query(coleccion, { _id: new ObjectId(_id) });
+    }
+    if (!calendario.length) return res.status(404).send("Día no encontrado");
 
     // Actualizar el estado del calendario en MongoDB
     await updateOne(
-      "CALENDARIO",
+      coleccion,
       { _id: new ObjectId(_id) },
       { $set: updateFields }
     );
