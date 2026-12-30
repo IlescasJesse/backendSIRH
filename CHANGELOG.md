@@ -2,6 +2,10 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v2.17.0 — 2026-12-30 · MENOR
+
+- Agregar script para cargar el CALENDARIO del año nuevo (cierre 2026) — Jesse Ilescas (`54f4758`)
+
 ## v2.16.0 — 2026-12-29 · MENOR
 
 - Validar CP fiscal contra catálogo SAT y actualizar catálogos de CP desde administración — Jesse Ilescas (`51b69da`)
