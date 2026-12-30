@@ -2,6 +2,13 @@
 
 Versiones generadas automáticamente al hacer push (ver VERSIONADO.md). Las entradas anteriores al versionado automático (hasta la primera versión de abajo) son un resumen.
 
+## v2.18.0 — 2026-12-30 · MENOR
+
+- Registrar N/A como ocupante anterior en las plazas de nueva creación — Jesse Ilescas (`8d2f54c`)
+- Agregar Estatus por vencer y la consulta de quincenas del año anterior en incidencias y permisos — Jesse Ilescas (`d6661fc`)
+- Aplicar las bajas programadas al día siguiente de su fecha — Jesse Ilescas (`f7fb62b`)
+- Separar por año incidencias, permisos, justificantes y respaldos para el cierre 2026 — Jesse Ilescas (`ba5f2c3`)
+
 ## v2.17.0 — 2026-12-30 · MENOR
 
 - Agregar script para cargar el CALENDARIO del año nuevo (cierre 2026) — Jesse Ilescas (`54f4758`)
